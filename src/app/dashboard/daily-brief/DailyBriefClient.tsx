@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Zap, MessageSquare, CreditCard, AlertTriangle } from "lucide-react";
+import { Zap, MessageSquare, CreditCard, AlertTriangle, PhoneCall } from "lucide-react";
 import type { DailyBriefData, NeedsYouCard } from "./actions";
 
 function fmtPrice(n: number) {
@@ -28,11 +28,13 @@ const KIND_ICON: Record<NeedsYouCard["kind"], typeof Zap> = {
   winback: Zap,
   staff: AlertTriangle,
   payment: CreditCard,
+  voice: PhoneCall,
 };
 const KIND_HREF: Record<NeedsYouCard["kind"], string> = {
   winback: "/dashboard/clients",
   staff: "/dashboard/team",
   payment: "/dashboard/appointments",
+  voice: "/dashboard/settings/voice",
 };
 
 export function DailyBriefClient({ data }: { data: DailyBriefData }) {

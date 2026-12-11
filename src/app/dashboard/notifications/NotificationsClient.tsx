@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Zap, AlertCircle, RotateCcw, Calendar, MessageSquare, Clock, Gift,
-  Users, TrendingDown, CreditCard, Bell, BellOff, Filter, X,
+  Users, TrendingDown, CreditCard, Bell, BellOff, Filter, X, PhoneCall,
 } from "lucide-react";
 import type { AutopilotEvent, FlowKey } from "../autopilot/actions";
 import type { NeedsYouCard } from "../daily-brief/actions";
@@ -39,6 +39,7 @@ const FLOW_META: Record<FlowKey, { icon: React.ElementType; color: string; bg: s
 const NEEDS_META: Record<NeedsYouCard["kind"], { icon: React.ElementType; color: string; bg: string; title: string; href: string; actionLabel: string }> = {
   winback: { icon: Users,        color: "var(--dviolet-text)", bg: "rgba(139,92,246,0.12)", title: "Client at risk of churning", href: "/dashboard/clients", actionLabel: "View clients" },
   staff:   { icon: TrendingDown, color: "var(--dred-text)", bg: "rgba(239,68,68,0.12)",  title: "Team member needs attention", href: "/dashboard/team", actionLabel: "View team" },
+  voice:   { icon: PhoneCall,    color: "#fff", bg: "rgb(124,58,237)", title: "Phone message", href: "/dashboard/settings/voice", actionLabel: "View messages" },
   payment: { icon: CreditCard,   color: "var(--dorange-text)",  bg: "rgba(249,115,22,0.12)", title: "Unpaid deposit", href: "/dashboard/appointments", actionLabel: "View appointments" },
 };
 

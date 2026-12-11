@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   AlertTriangle, ArrowUpRight, CalendarDays, Check, ChevronRight, CircleCheck,
-  Plus, RotateCcw, Users, Users2, Zap, type LucideIcon,
+  Plus, RotateCcw, Users, Users2, Zap, PhoneCall, type LucideIcon,
 } from "lucide-react";
 import type { AppointmentRow, AppointmentStatus } from "./appointments/actions";
 import type { AutopilotState } from "./autopilot/actions";
@@ -91,6 +91,7 @@ const NEED_ICON: Record<NeedsYouCard["kind"], LucideIcon> = {
   winback: RotateCcw,
   staff: Users2,
   payment: AlertTriangle,
+  voice: PhoneCall,
 };
 
 // ─── Props ────────────────────────────────────────────────────────────────────

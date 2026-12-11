@@ -90,7 +90,15 @@ export async function getAvailableSlots(input: {
     .neq("status", "cancelled")
     .gte("starts_at", dayStart.toISOString())
     .lte("starts_at", new Date(dayEnd.getTime() + 4 * 60 * 60 * 1000).toISOString());
-  const appts = apptsRaw ?? [];
+  const appts: { staff_id: string | null; starts_at: string; duration_minutes: number }[] = [...(apptsRaw ?? [])];
+
+  // Flow Voice holds (5 minutes each) keep a slot a caller was just offered.
+  // A missing table (migration not applied) just means no holds.
+  const { data: holds } = await admin.from("voice_holds")
+    .select("staff_id, starts_at, duration_minutes")
+    .eq("shop_id", input.shopId).is("consumed_at", null).gt("expires_at", new Date().toISOString())
+    .gte("starts_at", new Date(dayStart.getTime() - 8 * 60 * 60 * 1000).toISOString()).lte("starts_at", dayEnd.toISOString());
+  appts.push(...((holds ?? []) as typeof appts));
 
   const overlaps = (aStart: number, aEnd: number, bStart: number, bEnd: number) => aStart < bEnd && aEnd > bStart;
 

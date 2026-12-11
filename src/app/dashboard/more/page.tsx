@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
-  Users2, Zap, LayoutGrid, Compass, Sparkles, Settings, MessageSquare, LogOut,
+  Users2, Zap, PhoneCall, LayoutGrid, Compass, Sparkles, Settings, MessageSquare, LogOut,
   ChevronRight, Star, ArrowRightLeft, History, Gift, type LucideIcon,
 } from "lucide-react";
 import { getShopContext } from "@/lib/dashboard/shop";
@@ -80,6 +80,8 @@ export default async function MorePage() {
             <Row icon={Users2}     label="Team"        sub="Staff, invites, performance"     href="/dashboard/team" />
             <Divider />
             <Row icon={Zap}        label="AutoPilot"   sub="Automated recovery flows"        href="/dashboard/autopilot" />
+            <Divider />
+            <Row icon={PhoneCall}  label="Flow Voice"  sub="Flo answers your phone and books" href="/dashboard/settings/voice" />
             <Divider />
             <Row icon={LayoutGrid} label="Operations"  sub="Ops score, KPIs, AI insights"    href="/dashboard/operations" />
             <Divider />

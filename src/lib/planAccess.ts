@@ -4,13 +4,14 @@ import type { PlanKey } from "@/lib/plans";
 // Which plan unlocks each gated feature. Keep in step with PLANS in
 // src/lib/plans.ts and supabase/functions/_shared/planAccess.ts (the edge
 // functions can't import from src).
-export type PlanFeature = "frontdesk" | "daily_brief" | "autopilot" | "flow_coach";
+export type PlanFeature = "frontdesk" | "daily_brief" | "autopilot" | "flow_coach" | "voice";
 
 const MIN_PLAN: Record<PlanFeature, PlanKey> = {
   frontdesk: "pro",
   daily_brief: "pro",
   autopilot: "pro_plus",
   flow_coach: "pro_plus",
+  voice: "pro_plus",
 };
 
 const RANK: Record<PlanKey, number> = { starter: 0, pro: 1, pro_plus: 2, enterprise: 3 };
@@ -20,6 +21,7 @@ export const FEATURE_PLAN_LABEL: Record<PlanFeature, string> = {
   daily_brief: "Pro",
   autopilot: "Pro+",
   flow_coach: "Pro+",
+  voice: "Pro+",
 };
 
 type ShopPlanFields = {

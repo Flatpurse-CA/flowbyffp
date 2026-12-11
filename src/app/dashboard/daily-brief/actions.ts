@@ -11,7 +11,7 @@ function fmtPrice(n: number) {
   return Number.isInteger(n) ? `C$${n}` : `C$${n.toFixed(2)}`;
 }
 
-export type NeedsYouCard = { id: string; text: string; kind: "winback" | "staff" | "payment" };
+export type NeedsYouCard = { id: string; text: string; kind: "winback" | "staff" | "payment" | "voice" };
 
 export type AutopilotActivitySummary = {
   actionsCount: number;
@@ -138,6 +138,18 @@ export async function getDailyBriefData(): Promise<DailyBriefData> {
   }
   if (unpaidDepositToday) {
     needsYou.push({ id: `payment-${unpaidDepositToday.id}`, text: `${unpaidDepositToday.client_name} has an unpaid deposit for today's appointment`, kind: "payment" });
+  }
+
+  // Flow Voice messages Flo took that nobody has marked done yet.
+  const { data: voiceMsgs } = await supabase.from("voice_messages")
+    .select("id, caller_name, message, urgency").eq("shop_id", shopId).is("resolved_at", null)
+    .order("created_at", { ascending: false }).limit(5);
+  for (const m of voiceMsgs ?? []) {
+    needsYou.push({
+      id: `voice-${m.id}`,
+      text: `${m.urgency === "high" ? "Urgent: " : ""}${m.caller_name ?? "A caller"} left a message: "${String(m.message).slice(0, 120)}"`,
+      kind: "voice",
+    });
   }
 
   const summary = todayAppts.length === 0 && yesterdayBookings === 0
