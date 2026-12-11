@@ -8,6 +8,8 @@ import { AuthImagePanel } from "@/components/AuthImagePanel";
 import { FlatPurseLogo } from "@/components/FlatPurseLogo";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { GoogleIcon } from "@/components/GoogleIcon";
+import { signInWithGoogle } from "@/lib/auth/google";
 import { loginWithPassword } from "./actions";
 
 const easing = "cubic-bezier(0.16, 1, 0.3, 1)";
@@ -58,13 +60,13 @@ function LoginForm() {
             color: "var(--auth-text)", fontSize: 26, fontWeight: 700,
             letterSpacing: "-0.025em", margin: 0, animation: fadeUp(30),
           }}>
-            Welcome back
+            Log in to Flow.
           </h1>
           <p style={{
             color: "var(--auth-text-sub)", fontSize: 14, marginBottom: 32,
             marginTop: 6, lineHeight: 1.6, animation: fadeUp(60),
           }}>
-            Sign in to continue to your dashboard.
+            Welcome back.
           </p>
 
           {error && (
@@ -73,6 +75,27 @@ function LoginForm() {
             </p>
           )}
 
+          <form action={signInWithGoogle} style={{ animation: fadeUp(70) }}>
+            <input type="hidden" name="next" value="/dashboard" />
+            <button
+              type="submit"
+              style={{
+                width: "100%", display: "flex", alignItems: "center", justifyContent: "center",
+                gap: 8, background: "transparent", border: "1px solid var(--auth-input-border)",
+                borderRadius: 10, padding: "12px 10px", color: "var(--auth-text)",
+                fontSize: 14, fontWeight: 500, cursor: "pointer",
+              }}
+            >
+              <GoogleIcon /> Continue with Google
+            </button>
+          </form>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "20px 0", animation: fadeUp(75) }}>
+            <div style={{ flex: 1, height: 1, background: "var(--auth-input-border)" }} />
+            <span style={{ fontSize: 12, color: "var(--auth-text-sub)" }}>or with email</span>
+            <div style={{ flex: 1, height: 1, background: "var(--auth-input-border)" }} />
+          </div>
+
           <form action={loginWithPassword} style={{ display: "flex", flexDirection: "column", animation: fadeUp(80) }}>
             <div style={{ marginBottom: 18 }}>
               <label style={labelStyle}>Email</label>
@@ -80,7 +103,7 @@ function LoginForm() {
                 name="email"
                 type="email"
                 required
-                placeholder="you@example.com"
+                placeholder="you@yourshop.ca"
                 autoComplete="email"
                 style={inputStyle}
               />
@@ -93,7 +116,7 @@ function LoginForm() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   required
-                  placeholder="Enter your password"
+                  placeholder="Your password"
                   autoComplete="current-password"
                   style={{ ...inputStyle, paddingRight: 44 }}
                 />
@@ -118,8 +141,8 @@ function LoginForm() {
               </Link>
             </div>
 
-            <SubmitButton style={primaryBtnStyle} pendingText="Signing in…">
-              Sign in
+            <SubmitButton style={primaryBtnStyle} pendingText="Logging in…">
+              Log in
             </SubmitButton>
           </form>
 
@@ -127,9 +150,9 @@ function LoginForm() {
             color: "var(--auth-text-sub)", fontSize: 13, textAlign: "center",
             marginTop: 20, animation: fadeUp(260),
           }}>
-            Don&apos;t have an account?{" "}
+            New to Flow?{" "}
             <Link href="/signup" style={{ color: "rgb(107,99,232)", fontWeight: 600, textDecoration: "none" }}>
-              Sign up
+              Start here
             </Link>
           </p>
         </div>

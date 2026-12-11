@@ -1,105 +1,152 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getOnboardingContext } from "@/lib/onboarding";
-import { requireShop } from "@/lib/dashboard/shop";
+import { getShopContext } from "@/lib/dashboard/shop";
 
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
-export async function checkHandleAvailability(
-  handle: string,
-): Promise<{ available: boolean; reason?: string }> {
-  if (handle.length < 3) {
-    return { available: false, reason: "Too short, use at least 3 characters." };
-  }
-  if (!HANDLE_PATTERN.test(handle) || handle.includes("--")) {
-    return { available: false, reason: "Can't start, end with, or double up on a dash." };
-  }
-
-  const ctx = await getOnboardingContext();
-  const admin = createAdminClient();
-
-  const { data, error } = await admin
-    .from("shops")
-    .select("owner_id")
-    .eq("handle", handle)
-    .maybeSingle();
-
-  if (error) {
-    // Migration adding the `handle` column hasn't been applied to this
-    // Supabase project yet — fall back to format-only validation so the
-    // step still works, same pattern as src/app/signup/shop/actions.ts.
-    const isMissingColumn = error.message?.includes("column") || error.code === "42703";
-    if (isMissingColumn) {
-      return { available: true };
-    }
-    return { available: false, reason: "Couldn't check right now, try again." };
-  }
-
-  if (!data || data.owner_id === ctx?.userId) {
-    return { available: true };
-  }
-
-  return { available: false, reason: "That handle is taken. Try another." };
-}
-
-export async function claimHandle(handle: string): Promise<{ error?: string }> {
-  const check = await checkHandleAvailability(handle);
-  if (!check.available) return { error: check.reason ?? "That handle isn't available" };
-
-  const { supabase, shopId } = await requireShop();
-  const { error } = await supabase.from("shops").update({ handle }).eq("id", shopId);
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard/settings");
-  return {};
-}
-
-export async function saveOnboardingServices(items: { name: string; price: number }[]): Promise<{ error?: string }> {
-  if (items.length === 0) return {};
-  const { supabase, shopId } = await requireShop();
-  const rows = items.map(s => ({ shop_id: shopId, name: s.name, price: s.price, duration_minutes: 30, category: null }));
-  const { error } = await supabase.from("services").insert(rows);
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard/services");
-  return {};
-}
-
-export async function saveOnboardingTeam(members: { name: string; role: string }[]): Promise<{ error?: string }> {
-  const extra = members.filter(m => m.role !== "Owner");
-  if (extra.length === 0) return {};
-
-  const { supabase, shopId } = await requireShop();
-  const PALETTE = ["rgb(139,92,246)", "rgb(239,68,68)", "rgb(16,185,129)", "rgb(251,191,36)", "rgb(96,165,250)", "rgb(251,146,60)"];
-  const rows = extra.map((m, i) => ({ shop_id: shopId, full_name: m.name, role: null, color: PALETTE[i % PALETTE.length] }));
-  const { error } = await supabase.from("staff").insert(rows);
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard/team");
-  return {};
-}
-
-// Same flow-id -> column mapping as FLOW_COLUMN in dashboard/settings/actions.ts.
-// Onboarding's "react" (30-day reactivation) is that screen's "winback".
-const ONBOARDING_FLOW_COLUMN: Record<string, string> = {
-  noshow: "noshow_recovery_enabled",
-  react: "winback_enabled",
-  filler: "filler_enabled",
-  frontdesk: "frontdesk_enabled",
-  birthday: "birthday_enabled",
+export type OnboardingAnswers = {
+  noShows: "none" | "1-2" | "3-5" | "6+";
+  businessType: string;
+  shopName: string;
+  firstName: string;
+  services: { name: string; mins: number }[];
+  teamSize: "1" | "2-3" | "4-6" | "7+";
+  priceBand: "under30" | "30-60" | "60-100" | "100+";
+  avgPrice: number;
+  /** 0 = Sunday, matching business_hours.weekday */
+  days: number[];
+  opens: string; // "09:00"
+  closes: string; // "19:00"
+  leak: "noshows" | "lastminute" | "rebook" | "missed";
+  tone: "friendly" | "pro" | "chill";
+  goal: "fill" | "time" | "regs";
+  planName: string;
 };
 
-export async function saveOnboardingFlows(flows: { id: string; on: boolean }[]): Promise<{ error?: string }> {
-  const { supabase, shopId } = await requireShop();
-  const update: Record<string, boolean> = {};
-  for (const f of flows) {
-    const column = ONBOARDING_FLOW_COLUMN[f.id];
-    if (column) update[column] = f.on;
-  }
-  if (Object.keys(update).length === 0) return {};
+function isMissingColumn(error: { message?: string; code?: string } | null) {
+  return Boolean(error && (error.code === "42703" || error.code === "PGRST204" || error.message?.includes("column")));
+}
 
-  const { error } = await supabase.from("shops").update(update).eq("id", shopId);
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard/settings");
-  revalidatePath("/dashboard/autopilot");
-  return {};
+function slugify(name: string) {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+}
+
+/** First free handle built from the shop name: kings-co, kings-co-2, ... */
+async function pickHandle(admin: ReturnType<typeof createAdminClient>, shopId: string, name: string) {
+  let base = slugify(name);
+  if (base.length < 3 || !HANDLE_PATTERN.test(base)) base = `shop-${shopId.slice(0, 6)}`;
+  for (let i = 0; i < 20; i++) {
+    const candidate = i === 0 ? base : `${base}-${i + 1}`;
+    const { data } = await admin.from("shops").select("id").eq("handle", candidate).maybeSingle();
+    if (!data || data.id === shopId) return candidate;
+  }
+  return `${base}-${shopId.slice(0, 6)}`;
+}
+
+const TIME = /^\d{2}:\d{2}$/;
+
+export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?: string; handle?: string }> {
+  const ctx = await getShopContext();
+  if (!ctx) return { error: "Your session ended. Log in again." };
+  if (ctx.role !== "owner") return { error: "Only the shop owner can set this up." };
+
+  const shopName = a.shopName.trim().slice(0, 80);
+  const firstName = a.firstName.trim().slice(0, 60);
+  if (!shopName) return { error: "Add your shop name." };
+  if (!TIME.test(a.opens) || !TIME.test(a.closes) || a.opens >= a.closes) return { error: "Check your opening hours." };
+
+  const supabase = await createClient();
+  const admin = createAdminClient();
+  const shopId = ctx.shopId;
+
+  // Shop basics + booking link. Keep an existing handle so links already shared keep working.
+  const handle = ctx.handle ?? (await pickHandle(admin, shopId, shopName));
+  const { error: shopError } = await supabase
+    .from("shops")
+    .update({ name: shopName, business_type: a.businessType, handle })
+    .eq("id", shopId);
+  if (shopError) return { error: shopError.message };
+
+  if (firstName) {
+    const { data: auth } = await supabase.auth.getUser();
+    if (auth.user) await admin.from("profiles").update({ first_name: firstName }).eq("id", auth.user.id);
+  }
+
+  // Services: only seed the menu when the shop has none, so a second run never duplicates it.
+  const { count } = await supabase.from("services").select("id", { count: "exact", head: true }).eq("shop_id", shopId);
+  if (!count && a.services.length > 0) {
+    const price = Math.max(0, Math.round(a.avgPrice));
+    const rows = a.services.slice(0, 20).map((s) => ({
+      shop_id: shopId,
+      name: s.name.slice(0, 80),
+      price,
+      duration_minutes: Math.min(480, Math.max(5, Math.round(s.mins))),
+      category: null,
+    }));
+    const { error } = await supabase.from("services").insert(rows);
+    if (error) return { error: error.message };
+  }
+
+  // Hours: one window for the open days, closed otherwise.
+  const hours = Array.from({ length: 7 }, (_, weekday) => ({
+    shop_id: shopId,
+    weekday,
+    open: a.days.includes(weekday),
+    start_time: a.opens,
+    end_time: a.closes,
+  }));
+  const { error: hoursError } = await supabase.from("business_hours").upsert(hours, { onConflict: "shop_id,weekday" });
+  if (hoursError) return { error: hoursError.message };
+
+  // AutoPilot: the plan turns on recovery, slot filler and rebooking; missed calls adds the AI Front Desk.
+  const flows: Record<string, boolean> = {
+    noshow_recovery_enabled: true,
+    filler_enabled: true,
+    winback_enabled: true,
+  };
+  if (a.leak === "missed") flows.frontdesk_enabled = true;
+  const { error: flowError } = await supabase.from("shops").update(flows).eq("id", shopId);
+  if (flowError) return { error: flowError.message };
+
+  // Answers + voice (migration 0078). Missing columns must not block onboarding.
+  const { error: extraError } = await supabase
+    .from("shops")
+    .update({
+      message_tone: a.tone,
+      onboarding: {
+        noShows: a.noShows,
+        teamSize: a.teamSize,
+        priceBand: a.priceBand,
+        leak: a.leak,
+        goal: a.goal,
+        planName: a.planName.trim().slice(0, 80),
+        completedAt: new Date().toISOString(),
+      },
+    })
+    .eq("id", shopId);
+  if (extraError && !isMissingColumn(extraError)) return { error: extraError.message };
+
+  revalidatePath("/dashboard", "layout");
+  return { handle };
+}
+
+export async function saveAlertsChoice(on: boolean): Promise<void> {
+  const ctx = await getShopContext();
+  if (!ctx || ctx.role !== "owner") return;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("shops").select("onboarding").eq("id", ctx.shopId).maybeSingle();
+  if (error || !data) return;
+  const current = (data.onboarding as Record<string, unknown> | null) ?? {};
+  await supabase.from("shops").update({ onboarding: { ...current, alerts: on } }).eq("id", ctx.shopId);
 }

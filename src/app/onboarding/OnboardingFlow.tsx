@@ -1,929 +1,980 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
-  Scissors,
-  Users,
-  Zap,
-  RefreshCw,
-  Smartphone,
-  MessageCircle,
-  Gift,
-  Sparkles,
-  Palette,
-  Droplets,
-  Baby,
-  ArrowRight,
   ArrowLeft,
-  LogOut,
+  Bell,
   Check,
+  ChevronRight,
+  Clock,
+  Copy,
+  Droplets,
+  Hand,
+  HeartPulse,
+  LogOut,
+  MessageCircle,
+  MoreHorizontal,
+  PhoneMissed,
+  RefreshCw,
+  Scissors,
+  Sparkles,
+  UserX,
+  X,
+  Zap,
 } from "lucide-react";
-import { StepProgress } from "@/components/StepProgress";
-import { checkHandleAvailability, claimHandle, saveOnboardingServices, saveOnboardingTeam, saveOnboardingFlows } from "./actions";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { logout } from "@/app/dashboard/actions";
+import { startCardCheckout } from "@/app/signup/card/actions";
+import { completeOnboarding, saveAlertsChoice, type OnboardingAnswers } from "./actions";
+
+// ─── Tokens (shared auth/onboarding theme, works in light and dark) ──────────
 
 const easing = "cubic-bezier(0.16,1,0.3,1)";
-const ACCENT = "rgb(109,40,217)";
+const ACCENT = "rgb(107,99,232)";
+const GREEN = "rgb(22,163,74)";
+const C = {
+  text: "var(--auth-text)",
+  sub: "var(--auth-text-sub)",
+  card: "var(--auth-input-bg)",
+  border: "var(--auth-input-border)",
+};
 
-// ─── Primitives ───────────────────────────────────────────────────────────────
+const h1: React.CSSProperties = { color: C.text, fontSize: 30, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.1, margin: 0 };
+const lead: React.CSSProperties = { color: C.sub, fontSize: 15, lineHeight: 1.5, margin: "8px 0 0" };
+const eyebrow: React.CSSProperties = { color: ACCENT, fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 10px" };
+const label: React.CSSProperties = { color: C.sub, fontSize: 13, fontWeight: 600, margin: "0 0 8px" };
+const input: React.CSSProperties = {
+  width: "100%", boxSizing: "border-box", height: 52, padding: "0 16px", borderRadius: 12,
+  background: C.card, border: `1px solid ${C.border}`, color: C.text, fontSize: 16, outline: "none", fontFamily: "inherit",
+};
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+function cardStyle(selected = false): React.CSSProperties {
+  return {
+    display: "flex", alignItems: "center", gap: 12, width: "100%", boxSizing: "border-box", minHeight: 56,
+    padding: "12px 16px", borderRadius: 14, background: C.card, cursor: "pointer", textAlign: "left",
+    border: selected ? `2px solid ${ACCENT}` : `1px solid ${C.border}`, color: C.text, fontSize: 16, fontWeight: 500, fontFamily: "inherit",
+  };
+}
+
+function PrimaryButton({ children, onClick, disabled, type = "button" }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; type?: "button" | "submit" }) {
   return (
-    <div
-      onClick={() => onChange(!on)}
-      role="switch"
-      aria-checked={on}
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
       style={{
-        width: 46,
-        height: 26,
-        borderRadius: 13,
-        background: on ? ACCENT : "rgba(255,255,255,0.12)",
-        position: "relative",
-        cursor: "pointer",
-        transition: "background 0.22s",
-        flexShrink: 0,
+        width: "100%", height: 56, borderRadius: 14, border: "none", background: ACCENT, color: "#fff",
+        fontSize: 16, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1, fontFamily: "inherit",
       }}
     >
+      {children}
+    </button>
+  );
+}
+
+function IconTile({ Icon }: { Icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }> }) {
+  return (
+    <span style={{ width: 36, height: 36, borderRadius: 10, background: ACCENT, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <Icon size={18} color="#fff" strokeWidth={2} />
+    </span>
+  );
+}
+
+// ─── Data ─────────────────────────────────────────────────────────────────────
+
+type BizId = "barber" | "hair" | "spa" | "massage" | "nails" | "other";
+
+const BUSINESSES: { id: BizId; label: string; dbType: string; made: string; Icon: typeof Scissors }[] = [
+  { id: "barber", label: "Barbershop", dbType: "Barbershop", made: "Made for barbershops", Icon: Scissors },
+  { id: "hair", label: "Hair salon", dbType: "Hair Salon", made: "Made for hair salons", Icon: Sparkles },
+  { id: "spa", label: "Spa", dbType: "Spa/Wellness", made: "Made for spas", Icon: Droplets },
+  { id: "massage", label: "Massage or wellness clinic", dbType: "Spa/Wellness", made: "Made for wellness clinics", Icon: HeartPulse },
+  { id: "nails", label: "Nails, lashes or brows", dbType: "Beauty Studio", made: "Made for nail, lash and brow studios", Icon: Hand },
+  { id: "other", label: "Something else", dbType: "Multi-service", made: "Made for your shop", Icon: MoreHorizontal },
+];
+
+function bizFromDb(t: string | null): BizId | null {
+  if (!t) return null;
+  if (t === "Barbershop") return "barber";
+  if (t === "Hair Salon") return "hair";
+  if (t === "Spa/Wellness") return "spa";
+  if (["Nail Studio", "Lash Studio", "Brow Bar", "Beauty Studio"].includes(t)) return "nails";
+  return "other";
+}
+
+const MENUS: Record<BizId, { name: string; mins: number }[]> = {
+  barber: [
+    { name: "Haircut", mins: 30 }, { name: "Skin fade", mins: 45 }, { name: "Beard trim and line-up", mins: 20 },
+    { name: "Cut and beard", mins: 60 }, { name: "Kids cut (under 12)", mins: 30 },
+  ],
+  hair: [
+    { name: "Cut and style", mins: 60 }, { name: "Men's cut", mins: 30 }, { name: "Blowout", mins: 45 },
+    { name: "Root colour", mins: 90 }, { name: "Highlights", mins: 120 },
+  ],
+  spa: [
+    { name: "Signature facial", mins: 60 }, { name: "Full body massage", mins: 60 }, { name: "Body scrub", mins: 45 },
+    { name: "Manicure and pedicure", mins: 75 },
+  ],
+  massage: [
+    { name: "Relaxation massage", mins: 60 }, { name: "Deep tissue massage", mins: 60 }, { name: "Hot stone massage", mins: 90 },
+    { name: "Express massage", mins: 30 },
+  ],
+  nails: [
+    { name: "Gel manicure", mins: 45 }, { name: "Pedicure", mins: 60 }, { name: "Classic lash set", mins: 90 },
+    { name: "Lash fill", mins: 60 }, { name: "Brow shape and tint", mins: 30 },
+  ],
+  other: [{ name: "Consultation", mins: 30 }, { name: "Standard appointment", mins: 60 }, { name: "Follow-up", mins: 30 }],
+};
+
+const NO_SHOWS: { id: OnboardingAnswers["noShows"]; label: string; perWeek: number }[] = [
+  { id: "none", label: "None, lucky week", perWeek: 0 },
+  { id: "1-2", label: "1–2", perWeek: 2 },
+  { id: "3-5", label: "3–5", perWeek: 4 },
+  { id: "6+", label: "6 or more", perWeek: 7 },
+];
+
+const TEAM: { id: OnboardingAnswers["teamSize"]; label: string }[] = [
+  { id: "1", label: "Just me" }, { id: "2-3", label: "2–3" }, { id: "4-6", label: "4–6" }, { id: "7+", label: "7 or more" },
+];
+
+const PRICES: { id: OnboardingAnswers["priceBand"]; label: string; avg: number }[] = [
+  { id: "under30", label: "Under $30", avg: 25 }, { id: "30-60", label: "$30–$60", avg: 45 },
+  { id: "60-100", label: "$60–$100", avg: 80 }, { id: "100+", label: "$100+", avg: 120 },
+];
+
+// Display order Mon..Sun, values match business_hours.weekday (0 = Sunday).
+const DAYS = [
+  { label: "Mon", v: 1 }, { label: "Tue", v: 2 }, { label: "Wed", v: 3 }, { label: "Thu", v: 4 },
+  { label: "Fri", v: 5 }, { label: "Sat", v: 6 }, { label: "Sun", v: 0 },
+];
+
+const TIMES = Array.from({ length: 35 }, (_, i) => {
+  const mins = 6 * 60 + i * 30; // 6:00 AM .. 11:00 PM
+  return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+});
+
+function fmtTime(t: string) {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+function minsBetween(a: string, b: string) {
+  const [ah, am] = a.split(":").map(Number);
+  const [bh, bm] = b.split(":").map(Number);
+  return bh * 60 + bm - (ah * 60 + am);
+}
+
+function daysSummary(days: number[]) {
+  const order = DAYS.filter((d) => days.includes(d.v)).map((d) => d.label);
+  if (order.length === 0) return "Closed";
+  if (order.length === 7) return "Open daily";
+  // A run like Mon..Sat reads as a range.
+  const idx = DAYS.map((d) => d.label);
+  const positions = order.map((l) => idx.indexOf(l));
+  const contiguous = positions.every((p, i) => i === 0 || p === positions[i - 1] + 1);
+  return contiguous && order.length > 2 ? `Open ${order[0]}–${order[order.length - 1]}` : `Open ${order.join(", ")}`;
+}
+
+const LEAKS: { id: OnboardingAnswers["leak"]; title: string; sub: string; Icon: typeof UserX }[] = [
+  { id: "noshows", title: "No-shows and late cancels", sub: "Chairs sit empty after someone ghosts", Icon: UserX },
+  { id: "lastminute", title: "Empty last-minute slots", sub: "Openings nobody hears about in time", Icon: Clock },
+  { id: "rebook", title: "Clients who don't rebook", sub: "Regulars drift off after a few visits", Icon: RefreshCw },
+  { id: "missed", title: "Missed calls and DMs", sub: "Bookings lost while you're with a client", Icon: PhoneMissed },
+];
+
+const FIXES: Record<OnboardingAnswers["leak"], { heading: string; when: string; msg: (link: string) => string; bullet: string }> = {
+  noshows: {
+    heading: "When someone no-shows, Flow texts them for you.",
+    when: "An hour after the miss, this goes out on its own:",
+    msg: (l) => `Hey Marcus, we missed you at 2:00 today. Want another spot this week? Tap to rebook: ${l}`,
+    bullet: "Their open slot goes to clients who wanted sooner",
+  },
+  lastminute: {
+    heading: "When a slot opens, Flow offers it for you.",
+    when: "The moment a slot opens, this goes out on its own:",
+    msg: (l) => `Hey Jordan, a 2:30 just opened up today. Want it? Tap to book: ${l}`,
+    bullet: "The first client to tap gets the slot",
+  },
+  rebook: {
+    heading: "When a regular is due, Flow nudges them for you.",
+    when: "When it's been a while, this goes out on its own:",
+    msg: (l) => `Hey Marcus, it's been 5 weeks since your last visit. Ready for the next one? Tap to book: ${l}`,
+    bullet: "Timed to how often each client usually comes in",
+  },
+  missed: {
+    heading: "When you can't pick up, Flow answers for you.",
+    when: "When a DM goes unanswered, this goes out on its own:",
+    msg: (l) => `Hi! Sorry we missed you, we're with a client right now. You can book your spot here anytime: ${l}`,
+    bullet: "The AI Front Desk answers DMs and books for you, day and night",
+  },
+};
+
+const TONES: { id: OnboardingAnswers["tone"]; label: string; text: string }[] = [
+  { id: "friendly", label: "Friendly", text: "Hey Marcus! We missed you today. Want to grab another spot this week? Tap to rebook." },
+  { id: "pro", label: "Professional", text: "Hi Marcus, you missed your 2:00 PM appointment today. You can rebook here at any time." },
+  { id: "chill", label: "Laid-back", text: "Yo Marcus, no stress about today. The chair is open this week if you want it. Tap to book." },
+];
+
+const GOALS: { id: OnboardingAnswers["goal"]; label: string; note: string; plan: string }[] = [
+  { id: "fill", label: "Fill every chair", note: "Fewer gaps in the book", plan: "Full Chair Plan" },
+  { id: "time", label: "Get my evenings back", note: "Less admin after close", plan: "Evenings Back Plan" },
+  { id: "regs", label: "Grow my regulars", note: "More clients rebooking", plan: "Loyal Regulars Plan" },
+];
+
+const BUILD_STEPS = [
+  { label: "Matching AutoPilot to your answers", at: 30 },
+  { label: "Timing your reminders and win-backs", at: 65 },
+  { label: "Setting up your booking page", at: 95 },
+];
+
+// Screen ids, in order. Steps 1..9 carry the "N of 9" counter.
+const QUESTION_STEPS = 9;
+type Screen =
+  | "first" | "business" | "name" | "services" | "team" | "hours" | "leak" | "fix" | "tone" | "goal"
+  | "building" | "result" | "booking" | "firstwin" | "alerts" | "trial";
+
+const ORDER: Screen[] = ["first", "business", "name", "services", "team", "hours", "leak", "fix", "tone", "goal", "building", "result", "booking", "firstwin", "alerts", "trial"];
+
+export type TrialInfo = { price: number; founder: boolean; days: number } | null;
+
+// ─── Flow ─────────────────────────────────────────────────────────────────────
+
+export function OnboardingFlow({
+  displayName,
+  shopName: initialShopName = "",
+  businessType = null,
+  siteUrl = "https://flow.flatpurse.com",
+  trial = null,
+  preview = false,
+}: {
+  displayName: string;
+  shopName?: string;
+  businessType?: string | null;
+  siteUrl?: string;
+  /** Present when the owner still has to add a card to start the trial. */
+  trial?: TrialInfo;
+  preview?: boolean;
+}) {
+  const router = useRouter();
+  const [i, setI] = useState(0);
+  const screen = ORDER[i];
+
+  const [noShows, setNoShows] = useState<OnboardingAnswers["noShows"]>("3-5");
+  const [biz, setBiz] = useState<BizId | null>(bizFromDb(businessType));
+  const [shopName, setShopName] = useState(initialShopName);
+  const [firstName, setFirstName] = useState(displayName);
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const [teamSize, setTeamSize] = useState<OnboardingAnswers["teamSize"] | null>(null);
+  const [priceBand, setPriceBand] = useState<OnboardingAnswers["priceBand"] | null>(null);
+  const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [opens, setOpens] = useState("09:00");
+  const [closes, setCloses] = useState("19:00");
+  const [leak, setLeak] = useState<OnboardingAnswers["leak"]>("noshows");
+  const [tone, setTone] = useState<OnboardingAnswers["tone"]>("friendly");
+  const [goal, setGoal] = useState<OnboardingAnswers["goal"]>("fill");
+  const [planName, setPlanName] = useState("");
+  const planEdited = useRef(false);
+
+  const [handle, setHandle] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const owner = firstName.trim() || "Your";
+  const possessive = owner === "Your" ? "Your" : `${owner}'s`;
+  useEffect(() => {
+    if (!planEdited.current) setPlanName(`${possessive} ${GOALS.find((g) => g.id === goal)!.plan}`);
+  }, [goal, possessive]);
+
+  const menu = MENUS[biz ?? "other"];
+  const services = menu.filter((s) => !off[s.name]);
+  const avgPrice = PRICES.find((p) => p.id === priceBand)?.avg ?? 45;
+  const perWeek = NO_SHOWS.find((n) => n.id === noShows)!.perWeek;
+  const monthly = perWeek * avgPrice * 4;
+  const weeklyHours = Math.max(0, minsBetween(opens, closes)) * days.length / 60;
+  const link = `${siteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}/book/${handle ?? "your-shop"}`;
+
+  const next = () => setI((v) => Math.min(v + 1, ORDER.length - 1));
+  const back = () => setI((v) => Math.max(v - 1, 0));
+
+  const answers = (): OnboardingAnswers => ({
+    noShows, businessType: BUSINESSES.find((b) => b.id === (biz ?? "other"))!.dbType, shopName, firstName,
+    services, teamSize: teamSize ?? "1", priceBand: priceBand ?? "30-60", avgPrice, days, opens, closes, leak, tone, goal, planName,
+  });
+
+  async function save() {
+    setSaving(true);
+    setSaveError(null);
+    if (preview) {
+      setHandle("your-shop");
+      setSaving(false);
+      return;
+    }
+    const res = await completeOnboarding(answers());
+    setSaving(false);
+    if (res.error) setSaveError(res.error);
+    else setHandle(res.handle ?? null);
+  }
+
+  function finish() {
+    router.push("/dashboard");
+  }
+
+  const stepNo = i >= 1 && i <= QUESTION_STEPS ? i : null;
+  const canGoBack = i > 0 && screen !== "building" && screen !== "result";
+
+  return (
+    <div style={{ minHeight: "100dvh", background: "var(--auth-bg)", display: "flex", flexDirection: "column" }}>
+      {/* Top bar */}
       <div
         style={{
-          width: 20,
-          height: 20,
-          borderRadius: 10,
-          background: "white",
-          position: "absolute",
-          top: 3,
-          left: on ? 23 : 3,
-          transition: `left 0.22s ${easing}`,
-          boxShadow: "0 1px 4px rgba(0,0,0,0.35)",
+          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+          padding: "calc(max(env(safe-area-inset-top, 0px), 20px) + 8px) 20px 8px",
         }}
-      />
+      >
+        {canGoBack ? (
+          <button onClick={back} aria-label="Back" style={ghostIconBtn}>
+            <ArrowLeft size={18} strokeWidth={2} />
+          </button>
+        ) : (
+          <Image src="/favicon1.png" alt="FlatPurse Flow" width={40} height={40} style={{ objectFit: "contain", borderRadius: 12 }} />
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <ThemeToggle />
+          {!preview && (
+            <form action={logout}>
+              <button type="submit" aria-label="Log out" title="Log out" style={ghostIconBtn}>
+                <LogOut size={16} strokeWidth={2} />
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+
+      {stepNo && (
+        <div style={{ padding: "4px 20px 0", maxWidth: 480, width: "100%", margin: "0 auto", boxSizing: "border-box" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <span style={{ color: C.sub, fontSize: 13, fontWeight: 600 }}>{stepNo} of {QUESTION_STEPS}</span>
+          </div>
+          <div style={{ height: 4, borderRadius: 2, background: C.border, overflow: "hidden" }}>
+            <div style={{ height: "100%", width: `${(stepNo / QUESTION_STEPS) * 100}%`, background: ACCENT, transition: `width 0.4s ${easing}` }} />
+          </div>
+        </div>
+      )}
+
+      <div
+        key={screen}
+        style={{
+          flex: 1, display: "flex", flexDirection: "column", width: "100%", maxWidth: 480, margin: "0 auto",
+          boxSizing: "border-box", padding: "28px 20px 32px", gap: 20, animation: `fp-fade-up 0.35s ${easing} both`,
+        }}
+      >
+        {screen === "first" && (
+          <>
+            <div style={{ flex: 1 }} />
+            <div>
+              <p style={eyebrow}>Quick question</p>
+              <h1 style={{ ...h1, fontSize: 36 }}>How many no-shows hit your book last week?</h1>
+              <p style={lead}>Tap one. We&apos;ll build your setup around your answers.</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {NO_SHOWS.map((n) => (
+                <button key={n.id} style={{ ...cardStyle(), justifyContent: "space-between" }} onClick={() => { setNoShows(n.id); next(); }}>
+                  <span>{n.label}</span>
+                  <ChevronRight size={18} color={ACCENT} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {screen === "business" && (
+          <>
+            <div>
+              <h1 style={h1}>What kind of shop do you run?</h1>
+              <p style={lead}>We&apos;ll set up your services and booking page to match.</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {BUSINESSES.map((b) => (
+                <button
+                  key={b.id}
+                  style={cardStyle(biz === b.id)}
+                  onClick={() => { if (biz !== b.id) setOff({}); setBiz(b.id); next(); }}
+                >
+                  <IconTile Icon={b.Icon} />
+                  <span style={{ flex: 1 }}>{b.label}</span>
+                  <ChevronRight size={18} color={ACCENT} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {screen === "name" && (
+          <>
+            <div>
+              <h1 style={h1}>What&apos;s your shop called?</h1>
+              <p style={lead}>It goes on your booking page and the texts Flow sends.</p>
+            </div>
+            <div>
+              <p style={label}>Shop name</p>
+              <input style={input} value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="Kings & Co. Barbers" maxLength={80} />
+            </div>
+            <div>
+              <p style={label}>Your first name</p>
+              <input style={input} value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Andre" maxLength={60} autoComplete="given-name" />
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton disabled={!shopName.trim()} onClick={next}>Continue</PrimaryButton>
+          </>
+        )}
+
+        {screen === "services" && (
+          <>
+            <div>
+              <p style={eyebrow}>{BUSINESSES.find((b) => b.id === (biz ?? "other"))!.made}</p>
+              <h1 style={h1}>We set up your menu. Keep what fits.</h1>
+              <p style={lead}>{services.length} {services.length === 1 ? "service" : "services"} on your menu. Tap to remove. Prices come later.</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {menu.map((s) => {
+                const on = !off[s.name];
+                return (
+                  <button key={s.name} style={{ ...cardStyle(), opacity: on ? 1 : 0.45 }} onClick={() => setOff((o) => ({ ...o, [s.name]: on }))}>
+                    <span style={{ flex: 1 }}>{s.name}</span>
+                    <span style={{ color: C.sub, fontSize: 14 }}>{s.mins} min</span>
+                    <span
+                      style={{
+                        width: 24, height: 24, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+                        background: on ? ACCENT : "transparent", border: on ? "none" : `2px solid ${C.border}`, boxSizing: "border-box",
+                      }}
+                    >
+                      {on ? <Check size={14} color="#fff" strokeWidth={3} /> : <X size={12} color="var(--auth-text-sub)" strokeWidth={3} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton disabled={services.length === 0} onClick={next}>Looks good</PrimaryButton>
+          </>
+        )}
+
+        {screen === "team" && (
+          <>
+            <div>
+              <h1 style={h1}>Tell us about your chairs.</h1>
+              <p style={lead}>Two taps. This is how we size your plan.</p>
+            </div>
+            <ChoiceGrid title="How many people take bookings?" options={TEAM} value={teamSize} onPick={setTeamSize} />
+            <ChoiceGrid title="Typical service price" options={PRICES} value={priceBand} onPick={setPriceBand} />
+            <div style={{ flex: 1 }} />
+            <PrimaryButton disabled={!teamSize || !priceBand} onClick={next}>Continue</PrimaryButton>
+          </>
+        )}
+
+        {screen === "hours" && (
+          <>
+            <div>
+              <h1 style={h1}>When are you open?</h1>
+              <p style={lead}>Clients can only book inside these hours. Change it anytime.</p>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
+              {DAYS.map((d) => {
+                const on = days.includes(d.v);
+                return (
+                  <button
+                    key={d.v}
+                    onClick={() => setDays((cur) => (on ? cur.filter((x) => x !== d.v) : [...cur, d.v]))}
+                    style={{
+                      height: 48, borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+                      background: on ? ACCENT : C.card, color: on ? "#fff" : C.sub, border: on ? "none" : `1px solid ${C.border}`,
+                    }}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <TimeSelect title="Opens" value={opens} onChange={setOpens} />
+              <TimeSelect title="Closes" value={closes} onChange={setCloses} />
+            </div>
+            {minsBetween(opens, closes) > 0 ? (
+              <div style={{ ...cardStyle(), cursor: "default", fontSize: 14 }}>
+                <IconTile Icon={Clock} />
+                <span>Your booking page now shows {Number.isInteger(weeklyHours) ? weeklyHours : weeklyHours.toFixed(1)} hours a week</span>
+              </div>
+            ) : (
+              <p style={{ color: "rgb(220,38,38)", fontSize: 14, margin: 0 }}>Closing time has to be after opening time.</p>
+            )}
+            <div style={{ flex: 1 }} />
+            <PrimaryButton disabled={days.length === 0 || minsBetween(opens, closes) <= 0} onClick={next}>Continue</PrimaryButton>
+          </>
+        )}
+
+        {screen === "leak" && (
+          <>
+            <div>
+              <h1 style={h1}>What&apos;s costing you the most right now?</h1>
+              <p style={lead}>Pick the one that stings. Flow starts there.</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {LEAKS.map((l) => (
+                <button key={l.id} style={cardStyle(leak === l.id)} onClick={() => { setLeak(l.id); next(); }}>
+                  <IconTile Icon={l.Icon} />
+                  <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
+                    <span style={{ fontWeight: 600 }}>{l.title}</span>
+                    <span style={{ color: C.sub, fontSize: 13, fontWeight: 400 }}>{l.sub}</span>
+                  </span>
+                  <ChevronRight size={18} color={ACCENT} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {screen === "fix" && (
+          <>
+            <div>
+              <p style={eyebrow}>Here&apos;s the fix</p>
+              <h1 style={h1}>{FIXES[leak].heading}</h1>
+            </div>
+            <p style={{ ...lead, margin: 0 }}>{FIXES[leak].when}</p>
+            <MessageCard from={`${shopName.trim() || "Your shop"} · text`} text={FIXES[leak].msg(link)} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Bullet>{FIXES[leak].bullet}</Bullet>
+              <Bullet>You see every message in your activity feed</Bullet>
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton onClick={next}>Nice. Next</PrimaryButton>
+          </>
+        )}
+
+        {screen === "tone" && (
+          <>
+            <div>
+              <h1 style={h1}>How should Flow talk to your clients?</h1>
+              <p style={lead}>Pick a voice. Watch the message change.</p>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+              {TONES.map((t) => (
+                <button key={t.id} onClick={() => setTone(t.id)} style={{ ...cardStyle(tone === t.id), justifyContent: "center", padding: "0 6px", fontSize: 14 }}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <MessageCard from="Preview · to Marcus" text={TONES.find((t) => t.id === tone)!.text} />
+            <p style={{ ...lead, margin: 0, fontSize: 13 }}>You can edit any message word for word later.</p>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton onClick={next}>Use this voice</PrimaryButton>
+          </>
+        )}
+
+        {screen === "goal" && (
+          <>
+            <div>
+              <h1 style={h1}>Set your goal, then name it.</h1>
+              <p style={lead}>It&apos;s your plan. Flow builds around it.</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {GOALS.map((g) => {
+                const on = goal === g.id;
+                return (
+                  <button key={g.id} style={cardStyle(on)} onClick={() => setGoal(g.id)}>
+                    <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
+                      <span style={{ fontWeight: 600 }}>{g.label}</span>
+                      <span style={{ color: C.sub, fontSize: 13, fontWeight: 400 }}>{g.note}</span>
+                    </span>
+                    <span
+                      style={{
+                        width: 20, height: 20, borderRadius: 10, boxSizing: "border-box",
+                        border: on ? `6px solid ${ACCENT}` : `2px solid ${C.border}`,
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <div>
+              <p style={label}>Name your plan</p>
+              <input
+                style={input}
+                value={planName}
+                maxLength={80}
+                onChange={(e) => { planEdited.current = true; setPlanName(e.target.value); }}
+              />
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton disabled={!planName.trim()} onClick={() => { next(); void save(); }}>Build my plan</PrimaryButton>
+          </>
+        )}
+
+        {screen === "building" && (
+          <Building
+            planName={planName}
+            saving={saving}
+            error={saveError}
+            onRetry={save}
+            onDone={next}
+          />
+        )}
+
+        {screen === "result" && (
+          <>
+            <div>
+              <p style={eyebrow}>{planName}</p>
+              {monthly > 0 ? (
+                <h1 style={h1}>
+                  No-shows are costing you about <span style={{ color: ACCENT }}>${monthly.toLocaleString()} a month</span>.
+                </h1>
+              ) : (
+                <h1 style={h1}>A clean week. Your plan keeps it that way.</h1>
+              )}
+            </div>
+            {monthly > 0 && (
+              <div style={{ borderRadius: 16, border: `1px solid ${C.border}`, background: C.card, padding: 16 }}>
+                <p style={{ ...label, margin: "0 0 10px" }}>From your answers</p>
+                <Row k="No-shows a week" v={String(perWeek)} />
+                <Row k="Average service" v={`$${avgPrice}`} />
+                <Row k="Weeks a month" v="× 4" />
+                <div style={{ height: 1, background: C.border, margin: "8px 0" }} />
+                <Row k="Walking out the door" v={`$${monthly.toLocaleString()}/mo`} strong />
+              </div>
+            )}
+            <div>
+              <p style={label}>Your plan turns on</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <Feature Icon={RefreshCw} title="No-Show Recovery" sub="Texts the client an hour after a miss to rebook" />
+                <Feature Icon={Zap} title="Last-Minute Slot Filler" sub="Offers open slots to your clients by text and email" />
+                <Feature Icon={Bell} title="Rebooking Reminders" sub="Nudges regulars before they drift" />
+                {leak === "missed" && <Feature Icon={MessageCircle} title="AI Front Desk" sub="Answers DMs and books for you, day and night" />}
+              </div>
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton onClick={next}>See my booking page</PrimaryButton>
+          </>
+        )}
+
+        {screen === "booking" && (
+          <BookingPreview
+            shopName={shopName}
+            hours={`${daysSummary(days)} · ${fmtTime(opens)}–${fmtTime(closes)}`}
+            services={services}
+            link={link}
+            url={`${siteUrl.replace(/\/$/, "")}/book/${handle ?? ""}`}
+            onNext={next}
+          />
+        )}
+
+        {screen === "firstwin" && (
+          <>
+            <div>
+              <p style={eyebrow}>Preview · sample clients</p>
+              <h1 style={h1}>Here&apos;s a Tuesday with Flow running.</h1>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+              <TimelineItem time="2:00 PM" text={`Marcus doesn't show for his 2:00 ${services[0]?.name.toLowerCase() ?? "appointment"}`} />
+              <TimelineItem time="2:01 PM" text="Flow marks the slot open and texts 3 clients who wanted sooner" />
+              <TimelineItem time="2:09 PM" text="Jordan taps the link and books 2:30" last />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, borderRadius: 16, padding: 16, background: GREEN, color: "#fff" }}>
+              <Check size={22} strokeWidth={3} />
+              <span style={{ flex: 1 }}>
+                <span style={{ display: "block", fontWeight: 700 }}>Slot recovered</span>
+                <span style={{ fontSize: 13 }}>You didn&apos;t lift a finger</span>
+              </span>
+              <span style={{ fontSize: 22, fontWeight: 800 }}>+${avgPrice}</span>
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton onClick={next}>Continue</PrimaryButton>
+          </>
+        )}
+
+        {screen === "alerts" && (
+          <Alerts
+            amount={avgPrice}
+            onDone={async (on) => {
+              if (on && typeof window !== "undefined" && "Notification" in window) {
+                try { await Notification.requestPermission(); } catch { /* user can enable later in settings */ }
+              }
+              if (!preview) await saveAlertsChoice(on);
+              if (trial) next();
+              else finish();
+            }}
+          />
+        )}
+
+        {screen === "trial" && trial && (
+          <>
+            <div>
+              <p style={eyebrow}>{trial.days}-day free trial</p>
+              <h1 style={h1}>Try everything free. We&apos;ll remind you before you pay.</h1>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <TimelineItem time="Today" text="Full access. AutoPilot switches on." />
+              <TimelineItem time="Before it ends" text="We remind you by email." />
+              <TimelineItem time={`Day ${trial.days}`} text="Trial ends and your plan begins." last />
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderRadius: 16, border: `1px solid ${C.border}`, background: C.card, padding: 16 }}>
+              <span style={{ color: C.sub, fontSize: 14 }}>After your trial{trial.founder ? " · Founders price" : ""}</span>
+              <span style={{ color: C.text, fontSize: 20, fontWeight: 800 }}>C${trial.price}/mo</span>
+            </div>
+            <div style={{ flex: 1 }} />
+            {preview ? (
+              <PrimaryButton onClick={finish}>Start my free trial</PrimaryButton>
+            ) : (
+              <form action={startCardCheckout}>
+                <PrimaryButton type="submit">Start my free trial</PrimaryButton>
+              </form>
+            )}
+            <p style={{ ...lead, margin: 0, fontSize: 13, textAlign: "center" }}>Card needed to start. Nothing charged today. Cancel anytime.</p>
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
+// ─── Pieces ───────────────────────────────────────────────────────────────────
 
-// ─── Data ─────────────────────────────────────────────────────────────────────
+const ghostIconBtn: React.CSSProperties = {
+  width: 40, height: 40, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+  background: "transparent", border: `1px solid ${C.border}`, color: C.text, cursor: "pointer",
+};
 
-type LucideIcon = React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>;
-
-type Service = { id: string; name: string; price: number };
-
-const SUGGESTIONS = [
-  "Signature Cut", "Cut + Beard", "Kids Cut",
-  "Hot Towel Shave", "Colour / Balayage", "Treatment / Mask",
-  "Blowout", "Braids", "Locs Retwist",
-];
-
-const FLOWS: { id: string; Icon: LucideIcon; title: string; sub: string; recommended: boolean; on: boolean }[] = [
-  { id: "noshow",    Icon: RefreshCw,      title: "No-show recovery",        sub: "Rebooks cancelled slots with a tap",     recommended: true,  on: true  },
-  { id: "react",     Icon: Smartphone,     title: "30-day reactivation",     sub: "Wins back lapsed clients automatically", recommended: true,  on: true  },
-  { id: "filler",    Icon: Zap,            title: "Last-minute slot filler", sub: "Fills same-day gaps from your waitlist", recommended: false, on: true  },
-  { id: "frontdesk", Icon: MessageCircle,  title: "AI Front Desk",           sub: "Answers DMs and books 24/7",            recommended: false, on: false },
-  { id: "birthday",  Icon: Gift,           title: "Birthday campaign",       sub: "Auto-sends birthday offers",            recommended: false, on: true  },
-];
-
-const MEMBER_COLORS = [ACCENT, "#DB2777", "#16A34A", "#0891B2", "#D97706"];
-
-// ─── Step 1: Booking Link ─────────────────────────────────────────────────────
-
-function BookingLinkStep({
-  handle,
-  onHandleChange,
-  available,
-  reason,
-  checking,
-  onCheck,
-}: {
-  handle: string;
-  onHandleChange: (v: string) => void;
-  available: boolean | null;
-  reason: string | null;
-  checking: boolean;
-  onCheck: () => void;
-}) {
+function ChoiceGrid<T extends string>({ title, options, value, onPick }: { title: string; options: { id: T; label: string }[]; value: T | null; onPick: (v: T) => void }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div>
-        <h2 style={{ color: "white", fontSize: 28, fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-          Create your booking link
-        </h2>
-        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 15, margin: 0, lineHeight: 1.6 }}>
-          Clients tap this to book with you instantly.
-        </p>
-      </div>
-
-      {/* Preview */}
-      <div
-        style={{
-          padding: "18px 20px",
-          borderRadius: 16,
-          background: "rgb(21,14,58)",
-          border: "1px solid rgba(139,92,246,0.22)",
-        }}
-      >
-        <p style={{ color: "rgba(255,255,255,0.3)", fontSize: 10, fontWeight: 700, letterSpacing: "1.2px", margin: "0 0 8px", textTransform: "uppercase" }}>
-          Your Booking Link
-        </p>
-        <p style={{ color: "white", fontSize: 18, fontWeight: 700, margin: "0 0 6px" }}>
-          flow.app/<span style={{ color: "rgb(167,139,250)" }}>{handle || "yourhandle"}</span>
-        </p>
-        <p style={{ color: "rgba(255,255,255,0.28)", fontSize: 12, margin: 0 }}>
-          Share on Instagram · SMS · Email signature
-        </p>
-      </div>
-
-      {/* Handle input */}
-      <div>
-        <p style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: 600, margin: "0 0 8px" }}>
-          Choose your handle
-        </p>
-        <div style={{ display: "flex", gap: 8 }}>
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              background: "rgba(255,255,255,0.04)",
-              border: available === true
-                ? "1.5px solid rgb(52,211,153)"
-                : available === false
-                ? "1.5px solid rgb(248,113,113)"
-                : "1.5px solid rgba(255,255,255,0.1)",
-              borderRadius: 12,
-              overflow: "hidden",
-              transition: "border-color 0.2s",
-            }}
-          >
-            <span style={{ padding: "13px 4px 13px 14px", fontSize: 13.5, color: "rgba(255,255,255,0.28)" }}>flow.app/</span>
-            <input
-              value={handle}
-              onChange={(e) => onHandleChange(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-              placeholder="yourhandle"
-              style={{ flex: 1, padding: "13px 14px 13px 2px", background: "none", border: "none", outline: "none", color: "white", fontSize: 16, fontWeight: 700 }}
-            />
-          </div>
-          <button
-            onClick={onCheck}
-            disabled={checking || handle.length < 3}
-            style={{
-              padding: "0 18px", borderRadius: 12, background: ACCENT, border: "none", color: "white",
-              fontSize: 13, fontWeight: 700, flexShrink: 0,
-              cursor: checking || handle.length < 3 ? "default" : "pointer",
-              opacity: checking || handle.length < 3 ? 0.6 : 1,
-            }}
-          >
-            {checking ? "Checking…" : "Check"}
+    <div>
+      <p style={label}>{title}</p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        {options.map((o) => (
+          <button key={o.id} onClick={() => onPick(o.id)} style={{ ...cardStyle(value === o.id), justifyContent: "center" }}>
+            {o.label}
           </button>
-        </div>
-
-        {available === true && (
-          <p style={{ color: "rgb(52,211,153)", fontSize: 12, fontWeight: 600, margin: "7px 0 0", display: "flex", alignItems: "center", gap: 6 }}>
-            <Check size={13} strokeWidth={2.5} color="rgb(52,211,153)" /> Available: this link is yours!
-          </p>
-        )}
-        {available === false && (
-          <p style={{ color: "rgb(248,113,113)", fontSize: 12, fontWeight: 600, margin: "7px 0 0" }}>
-            {reason ?? "That handle is taken. Try another."}
-          </p>
-        )}
-      </div>
-
-      {/* What clients see */}
-      <div style={{ padding: "16px 18px", borderRadius: 14, background: "rgba(109,40,217,0.08)", border: "1px solid rgba(139,92,246,0.16)" }}>
-        <p style={{ color: "rgba(167,139,250,0.75)", fontSize: 10, fontWeight: 700, letterSpacing: "1.1px", margin: "0 0 12px", textTransform: "uppercase" }}>
-          What clients will see
-        </p>
-        {[
-          "Your shop name, photos & reviews",
-          "Service menu with prices",
-          "Available barbers & times",
-          "Secure Stripe payment at booking",
-        ].map((item) => (
-          <div key={item} style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 8 }}>
-            <Check size={13} strokeWidth={2.5} color="rgb(139,92,246)" />
-            <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)" }}>{item}</span>
-          </div>
         ))}
       </div>
     </div>
   );
 }
 
-// ─── Step 2: Services ─────────────────────────────────────────────────────────
-
-function ServicesStep({
-  services,
-  onAdd,
-  onRemove,
-  onPriceChange,
-}: {
-  services: Service[];
-  onAdd: (name: string, price: number) => void;
-  onRemove: (id: string) => void;
-  onPriceChange: (id: string, price: number) => void;
-}) {
-  const [name, setName]   = useState("");
-  const [price, setPrice] = useState("50");
-
-  const handleAdd = (overrideName?: string) => {
-    const n = (overrideName ?? name).trim();
-    if (!n) return;
-    onAdd(n, Number(price) || 0);
-    if (!overrideName) { setName(""); setPrice("50"); }
-  };
-
-  const visibleSuggestions = SUGGESTIONS.filter(
-    (s) => !services.find((sv) => sv.name.toLowerCase() === s.toLowerCase())
-  );
-
-  const avg = services.length
-    ? Math.round(services.reduce((a, s) => a + s.price, 0) / services.length)
-    : 0;
-
+function TimeSelect({ title, value, onChange }: { title: string; value: string; onChange: (v: string) => void }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div>
-        <h2 style={{ color: "white", fontSize: 28, fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-          Services & prices
-        </h2>
-        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 15, margin: 0 }}>
-          Add the services you offer with their prices.
-        </p>
-      </div>
+    <label style={{ display: "block" }}>
+      <p style={label}>{title}</p>
+      <select value={value} onChange={(e) => onChange(e.target.value)} style={{ ...input, appearance: "auto" }}>
+        {TIMES.map((t) => <option key={t} value={t}>{fmtTime(t)}</option>)}
+      </select>
+    </label>
+  );
+}
 
-      {/* Add row */}
-      <div style={{ display: "flex", gap: 8 }}>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder="Service name…"
-          style={{
-            flex: 1,
-            padding: "13px 15px",
-            borderRadius: 12,
-            border: "1.5px solid rgba(255,255,255,0.1)",
-            background: "rgba(255,255,255,0.04)",
-            outline: "none",
-            fontSize: 16,
-            color: "white",
-          }}
-        />
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            background: "rgba(255,255,255,0.04)",
-            border: "1.5px solid rgba(255,255,255,0.1)",
-            borderRadius: 12,
-            overflow: "hidden",
-            flexShrink: 0,
-            width: 90,
-          }}
-        >
-          <span style={{ padding: "13px 4px 13px 12px", fontSize: 14, color: "rgba(255,255,255,0.35)" }}>C$</span>
-          <input
-            type="number"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            style={{ flex: 1, padding: "13px 10px 13px 2px", background: "none", border: "none", outline: "none", color: "white", fontSize: 16, fontWeight: 700, width: "100%" }}
-          />
-        </div>
-        <button
-          onClick={() => handleAdd()}
-          disabled={!name.trim()}
-          style={{
-            padding: "0 18px",
-            borderRadius: 12,
-            background: name.trim() ? ACCENT : "rgba(109,40,217,0.3)",
-            border: "none",
-            color: "white",
-            fontSize: 14,
-            fontWeight: 700,
-            cursor: name.trim() ? "pointer" : "not-allowed",
-            flexShrink: 0,
-            opacity: name.trim() ? 1 : 0.55,
-            transition: "all 0.2s",
-          }}
-        >
-          Add
-        </button>
-      </div>
-
-      {/* Added services list */}
-      {services.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {services.map((svc) => (
-            <div
-              key={svc.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "12px 14px",
-                borderRadius: 13,
-                background: "rgba(109,40,217,0.08)",
-                border: "1.5px solid rgba(139,92,246,0.2)",
-              }}
-            >
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  background: "rgba(109,40,217,0.18)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <Scissors size={14} strokeWidth={1.8} color="rgb(167,139,250)" />
-              </div>
-              <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: "rgb(250,250,250)" }}>
-                {svc.name}
-              </span>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: 8,
-                  overflow: "hidden",
-                  flexShrink: 0,
-                }}
-              >
-                <span style={{ padding: "5px 3px 5px 8px", fontSize: 13, color: "rgba(255,255,255,0.4)" }}>C$</span>
-                <input
-                  type="number"
-                  value={svc.price}
-                  onChange={(e) => onPriceChange(svc.id, Number(e.target.value))}
-                  style={{ width: 54, padding: "5px 8px 5px 2px", background: "none", border: "none", outline: "none", color: "white", fontSize: 16, fontWeight: 700 }}
-                />
-              </div>
-              <button
-                onClick={() => onRemove(svc.id)}
-                style={{ background: "none", border: "none", color: "rgba(255,255,255,0.25)", cursor: "pointer", fontSize: 19, padding: "0 2px", lineHeight: 1 }}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-
-          {/* Summary */}
-          <div
-            style={{
-              padding: "10px 14px",
-              borderRadius: 10,
-              background: "rgba(52,211,153,0.07)",
-              border: "1px solid rgba(52,211,153,0.18)",
-            }}
-          >
-            <p style={{ color: "rgb(52,211,153)", fontSize: 12.5, fontWeight: 700, margin: 0 }}>
-              {services.length} service{services.length > 1 ? "s" : ""} added · avg C${avg} per booking
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Quick-add suggestions */}
-      {visibleSuggestions.length > 0 && (
-        <div>
-          <p style={{ color: "rgba(255,255,255,0.3)", fontSize: 11, fontWeight: 600, margin: "0 0 9px", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-            Quick add
-          </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-            {visibleSuggestions.map((s) => (
-              <button
-                key={s}
-                onClick={() => { onAdd(s, Number(price) || 50); }}
-                style={{
-                  padding: "7px 13px",
-                  borderRadius: 20,
-                  background: "rgba(255,255,255,0.04)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  color: "rgba(255,255,255,0.55)",
-                  fontSize: 12.5,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  transition: "all 0.15s",
-                }}
-              >
-                + {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+function MessageCard({ from, text }: { from: string; text: string }) {
+  return (
+    <div style={{ borderRadius: 16, border: `1px solid ${C.border}`, background: C.card, padding: 16 }}>
+      <p style={{ color: C.sub, fontSize: 12, fontWeight: 600, margin: "0 0 10px" }}>{from}</p>
+      <p style={{ margin: 0, padding: "12px 14px", borderRadius: "16px 16px 16px 4px", background: ACCENT, color: "#fff", fontSize: 15, lineHeight: 1.45, wordBreak: "break-word" }}>
+        {text}
+      </p>
     </div>
   );
 }
 
-// ─── Step 3: Team ─────────────────────────────────────────────────────────────
+function Bullet({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, color: C.text, fontSize: 15, lineHeight: 1.4 }}>
+      <span style={{ width: 22, height: 22, borderRadius: 11, background: GREEN, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <Check size={13} color="#fff" strokeWidth={3} />
+      </span>
+      {children}
+    </div>
+  );
+}
 
-function TeamStep({
-  members,
-  onAdd,
-  onRemove,
-}: {
-  members: { name: string; role: string; color: string }[];
-  onAdd: (name: string) => void;
-  onRemove: (i: number) => void;
-}) {
-  const [input, setInput] = useState("");
+function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: strong ? 16 : 14, fontWeight: strong ? 800 : 500 }}>
+      <span style={{ color: strong ? C.text : C.sub }}>{k}</span>
+      <span style={{ color: strong ? ACCENT : C.text }}>{v}</span>
+    </div>
+  );
+}
 
-  const handleAdd = () => {
-    const t = input.trim();
-    if (!t) return;
-    onAdd(t);
-    setInput("");
-  };
+function Feature({ Icon, title, sub }: { Icon: typeof Zap; title: string; sub: string }) {
+  return (
+    <div style={{ ...cardStyle(), cursor: "default" }}>
+      <IconTile Icon={Icon} />
+      <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontWeight: 600, fontSize: 15 }}>{title}</span>
+        <span style={{ color: C.sub, fontSize: 13, fontWeight: 400 }}>{sub}</span>
+      </span>
+    </div>
+  );
+}
+
+function TimelineItem({ time, text, last }: { time: string; text: string; last?: boolean }) {
+  return (
+    <div style={{ display: "flex", gap: 14 }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <span style={{ width: 12, height: 12, borderRadius: 6, background: ACCENT, marginTop: 4 }} />
+        {!last && <span style={{ flex: 1, width: 2, background: C.border, margin: "4px 0" }} />}
+      </div>
+      <div style={{ paddingBottom: last ? 0 : 18 }}>
+        <p style={{ color: C.sub, fontSize: 12, fontWeight: 700, margin: "0 0 2px" }}>{time}</p>
+        <p style={{ color: C.text, fontSize: 15, lineHeight: 1.4, margin: 0 }}>{text}</p>
+      </div>
+    </div>
+  );
+}
+
+function Building({ planName, saving, error, onRetry, onDone }: { planName: string; saving: boolean; error: string | null; onRetry: () => void; onDone: () => void }) {
+  const [pct, setPct] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setPct((p) => (p >= 100 ? 100 : p + 2)), 60);
+    return () => clearInterval(t);
+  }, []);
+  const done = pct >= 100 && !saving && !error;
+  const r = 54;
+  const circ = 2 * Math.PI * r;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div>
-        <h2 style={{ color: "white", fontSize: 28, fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-          Add your team
-        </h2>
-        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 15, margin: 0 }}>
-          Clients can choose who they book with.
-        </p>
+    <>
+      <div style={{ flex: 1 }} />
+      <div style={{ display: "flex", justifyContent: "center" }}>
+        <div style={{ position: "relative", width: 128, height: 128 }}>
+          <svg width="128" height="128" viewBox="0 0 128 128" style={{ transform: "rotate(-90deg)" }}>
+            <circle cx="64" cy="64" r={r} fill="none" stroke="var(--auth-input-border)" strokeWidth="8" />
+            <circle cx="64" cy="64" r={r} fill="none" stroke={ACCENT} strokeWidth="8" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - pct / 100)} />
+          </svg>
+          <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: C.text, fontSize: 24, fontWeight: 800 }}>
+            {pct}%
+          </span>
+        </div>
       </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-        {members.map((m, i) => {
-          const initials = m.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
+      <h1 style={{ ...h1, textAlign: "center", fontSize: 26 }}>Building {planName}…</h1>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {BUILD_STEPS.map((s) => {
+          const ok = pct >= s.at;
           return (
-            <div
-              key={i}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "12px 14px",
-                borderRadius: 14,
-                background: "rgba(255,255,255,0.025)",
-                border: "1px solid rgba(255,255,255,0.07)",
-              }}
-            >
-              <div
+            <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 12, color: ok ? C.text : C.sub, fontSize: 15 }}>
+              <span
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 19,
-                  background: m.color,
-                  color: "white",
-                  fontSize: 13,
-                  fontWeight: 800,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
+                  width: 22, height: 22, borderRadius: 11, display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box",
+                  background: ok ? GREEN : "transparent", border: ok ? "none" : `2px solid ${C.border}`,
                 }}
               >
-                {initials}
-              </div>
-              <div style={{ flex: 1 }}>
-                <p style={{ color: "rgb(250,250,250)", fontSize: 14, fontWeight: 700, margin: 0 }}>{m.name}</p>
-                <p style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, margin: "2px 0 0" }}>{m.role}</p>
-              </div>
-              {i > 0 && (
-                <button onClick={() => onRemove(i)} style={{ background: "none", border: "none", color: "rgba(255,255,255,0.22)", cursor: "pointer", fontSize: 20, padding: "0 4px", lineHeight: 1 }}>
-                  ×
-                </button>
-              )}
+                {ok && <Check size={13} color="#fff" strokeWidth={3} />}
+              </span>
+              {s.label}
             </div>
           );
         })}
       </div>
-
-      <div style={{ display: "flex", gap: 8 }}>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder="Add team member name…"
-          style={{
-            flex: 1,
-            padding: "13px 15px",
-            borderRadius: 12,
-            border: "1.5px dashed rgba(139,92,246,0.3)",
-            background: "rgba(255,255,255,0.025)",
-            outline: "none",
-            fontSize: 16,
-            color: "white",
-          }}
-        />
-        <button
-          onClick={handleAdd}
-          style={{ padding: "13px 18px", borderRadius: 12, background: ACCENT, border: "none", color: "white", fontSize: 14, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}
-        >
-          Add
-        </button>
-      </div>
-
-      <div style={{ padding: "13px 16px", borderRadius: 12, background: "rgba(109,40,217,0.08)", border: "1px solid rgba(139,92,246,0.15)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 5 }}>
-          <Users size={13} strokeWidth={2} color="rgb(167,139,250)" />
-          <p style={{ color: "rgb(167,139,250)", fontSize: 12, fontWeight: 700, margin: 0 }}>AutoPilot will track</p>
-        </div>
-        <p style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, margin: 0, lineHeight: 1.65 }}>
-          Rebooking rates · Revenue per stylist · Upsell performance · Schedule optimisation
-        </p>
-      </div>
-    </div>
+      <div style={{ flex: 1 }} />
+      {error ? (
+        <>
+          <p style={{ color: "rgb(220,38,38)", fontSize: 14, margin: 0, textAlign: "center" }}>{error}</p>
+          <PrimaryButton onClick={onRetry} disabled={saving}>{saving ? "Trying again…" : "Try again"}</PrimaryButton>
+        </>
+      ) : (
+        <PrimaryButton disabled={!done} onClick={onDone}>{done ? "See my plan" : "Building…"}</PrimaryButton>
+      )}
+    </>
   );
 }
 
-// ─── Step 4: AutoPilot ────────────────────────────────────────────────────────
-
-function AutoPilotStep({
-  flows,
-  onToggle,
-}: {
-  flows: typeof FLOWS;
-  onToggle: (id: string) => void;
+function BookingPreview({ shopName, hours, services, link, url, onNext }: {
+  shopName: string; hours: string; services: { name: string; mins: number }[]; link: string; url: string; onNext: () => void;
 }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div>
-        <h2 style={{ color: "white", fontSize: 28, fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-          Activate AutoPilot
-        </h2>
-        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 15, margin: 0 }}>
-          Choose which flows run automatically for you.
-        </p>
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-        {flows.map(({ id, Icon, title, sub, recommended, on }) => (
-          <div
-            key={id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 14,
-              padding: "14px 16px",
-              borderRadius: 14,
-              background: on ? "rgba(109,40,217,0.09)" : "rgba(255,255,255,0.025)",
-              border: on ? "1.5px solid rgba(139,92,246,0.25)" : "1.5px solid rgba(255,255,255,0.07)",
-              transition: "all 0.2s",
-            }}
-          >
-            <div
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 11,
-                background: on ? "rgba(109,40,217,0.2)" : "rgba(255,255,255,0.06)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                transition: "background 0.2s",
-              }}
-            >
-              <Icon size={17} strokeWidth={1.8} color={on ? "rgb(167,139,250)" : "rgba(255,255,255,0.35)"} />
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                <span style={{ color: "rgb(250,250,250)", fontSize: 14, fontWeight: 700 }}>{title}</span>
-                {recommended && (
-                  <span style={{ fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 20, background: "rgba(245,158,11,0.13)", color: "rgb(251,191,36)", letterSpacing: "0.03em" }}>
-                    Recommended
-                  </span>
-                )}
-              </div>
-              <p style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, margin: 0 }}>{sub}</p>
-            </div>
-            <Toggle on={on} onChange={() => onToggle(id)} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── Complete screen ──────────────────────────────────────────────────────────
-
-function CompleteScreen({
-  displayName,
-  handle,
-  serviceCount,
-  teamCount,
-  flowCount,
-  onDashboard,
-  needsCard,
-}: {
-  displayName: string;
-  handle: string;
-  serviceCount: number;
-  teamCount: number;
-  flowCount: number;
-  onDashboard: () => void;
-  needsCard: boolean;
-}) {
-  const summary = [
-    { label: "Booking link", value: `flow.app/${handle}`                                  },
-    { label: "Services",      value: `${serviceCount} added`                              },
-    { label: "Team",          value: `${teamCount} member${teamCount !== 1 ? "s" : ""}`   },
-    { label: "AutoPilot",     value: `${flowCount} flow${flowCount !== 1 ? "s" : ""} active` },
-  ];
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 24, textAlign: "center" }}>
-      <div
-        style={{
-          width: 68,
-          height: 68,
-          borderRadius: 34,
-          background: "rgb(22,163,74)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          boxShadow: "0 8px 32px rgba(34,197,94,0.32)",
-          animation: `fp-success-pop 0.55s ${easing} both`,
-        }}
-      >
-        <Check size={28} strokeWidth={2.8} color="white" />
-      </div>
-
-      <div style={{ animation: `fp-fade-up 0.4s ${easing} 0.25s both` }}>
-        <h1 style={{ color: "white", fontSize: 30, fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em" }}>
-          You&apos;re all set, {displayName}!
-        </h1>
-        <p style={{ color: "rgba(255,255,255,0.4)", fontSize: 15, margin: 0, lineHeight: 1.6 }}>
-          Your shop is live and AutoPilot is running.
-        </p>
-      </div>
-
-      <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 7, animation: `fp-fade-up 0.4s ${easing} 0.4s both` }}>
-        {summary.map(({ label, value }) => (
-          <div
-            key={label}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              padding: "13px 16px",
-              borderRadius: 13,
-              background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(255,255,255,0.07)",
-              textAlign: "left",
-            }}
-          >
-            <div style={{ flex: 1 }}>
-              <p style={{ color: "rgba(255,255,255,0.3)", fontSize: 11, fontWeight: 600, margin: "0 0 2px" }}>{label}</p>
-              <p style={{ color: "rgb(250,250,250)", fontSize: 13, fontWeight: 700, margin: 0 }}>{value}</p>
-            </div>
-            <Check size={14} strokeWidth={2.5} color="rgb(52,211,153)" />
-          </div>
-        ))}
-      </div>
-
-      <button
-        onClick={onDashboard}
-        style={{
-          width: "100%",
-          padding: "15px 0",
-          borderRadius: 14,
-          background: ACCENT,
-          border: "none",
-          color: "white",
-          fontSize: 15,
-          fontWeight: 700,
-          cursor: "pointer",
-          boxShadow: "0 4px 24px rgba(109,40,217,0.35)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 8,
-          animation: `fp-fade-up 0.4s ${easing} 0.6s both`,
-        }}
-      >
-        {needsCard ? "Add card to start your trial" : "Open your dashboard"}
-        <ArrowRight size={16} strokeWidth={2.5} />
-      </button>
-    </div>
-  );
-}
-
-// ─── Root ─────────────────────────────────────────────────────────────────────
-
-export function OnboardingFlow({ displayName, needsCard = false }: { displayName: string; needsCard?: boolean }) {
-  const router = useRouter();
-
-  const [step, setStep]                       = useState(1);
-  const [handle, setHandle]                   = useState(displayName.toLowerCase().replace(/[^a-z0-9]/g, ""));
-  const [handleAvailable, setHandleAvailable] = useState<boolean | null>(null);
-  const [handleReason, setHandleReason]       = useState<string | null>(null);
-  const [checkingHandle, setCheckingHandle]   = useState(false);
-  const [services, setServices]               = useState<Service[]>([]);
-  const [members, setMembers]                 = useState([{ name: displayName, role: "Owner", color: MEMBER_COLORS[0] }]);
-  const [flows, setFlows]                     = useState(FLOWS);
-  const [saving, setSaving]                   = useState(false);
-  const [stepError, setStepError]             = useState<string | null>(null);
-
-  const checkHandle = async () => {
-    setCheckingHandle(true);
-    const result = await checkHandleAvailability(handle);
-    setHandleAvailable(result.available);
-    setHandleReason(result.reason ?? null);
-    setCheckingHandle(false);
-  };
-  const addService       = (name: string, price: number) =>
-    setServices((prev) => [...prev, { id: `${Date.now()}`, name, price }]);
-  const removeService    = (id: string) =>
-    setServices((prev) => prev.filter((s) => s.id !== id));
-  const updateSvcPrice   = (id: string, price: number) =>
-    setServices((prev) => prev.map((s) => (s.id === id ? { ...s, price } : s)));
-  const addMember        = (name: string) =>
-    setMembers((prev) => [...prev, { name, role: "Staff", color: MEMBER_COLORS[prev.length % MEMBER_COLORS.length] }]);
-  const removeMember     = (i: number) =>
-    setMembers((prev) => prev.filter((_, idx) => idx !== i));
-  const toggleFlow       = (id: string) =>
-    setFlows((prev) => prev.map((f) => (f.id === id ? { ...f, on: !f.on } : f)));
-
-  const isContinueDisabled =
-    saving ||
-    (step === 1 && !handle) ||
-    (step === 2 && services.length === 0) ||
-    (step === 4 && flows.filter((f) => f.on).length === 0);
-
-  const activeFlows = flows.filter((f) => f.on).length;
-  const btnLabel    = saving ? "Saving…" : step === 4 ? "Launch your flow" : "Continue";
-
-  const handleContinue = async () => {
-    setStepError(null);
-    setSaving(true);
+  const [copied, setCopied] = useState(false);
+  const initial = (shopName.trim()[0] ?? "F").toUpperCase();
+  const copy = async () => {
     try {
-      if (step === 1) {
-        const result = await claimHandle(handle);
-        if (result.error) { setStepError(result.error); return; }
-      } else if (step === 2) {
-        const result = await saveOnboardingServices(services.map(s => ({ name: s.name, price: s.price })));
-        if (result.error) { setStepError(result.error); return; }
-      } else if (step === 3) {
-        const result = await saveOnboardingTeam(members.map(m => ({ name: m.name, role: m.role })));
-        if (result.error) { setStepError(result.error); return; }
-      } else if (step === 4) {
-        const result = await saveOnboardingFlows(flows.map(f => ({ id: f.id, on: f.on })));
-        if (result.error) { setStepError(result.error); return; }
-      }
-      setStep((s) => s + 1);
-    } finally {
-      setSaving(false);
-    }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch { /* clipboard blocked; the link is still visible */ }
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "rgb(6,6,8)",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        position: "relative",
-        overflow: "hidden",
-        padding: "60px 24px",
-      }}
-    >
-      {/* Radial glow */}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: 700,
-          height: 380,
-          background: "radial-gradient(ellipse 80% 60% at 50% 0%, rgba(80,60,200,0.13) 0%, transparent 70%)",
-          pointerEvents: "none",
-        }}
-      />
-
-      {/* Header — back to login (left), log out (right) */}
-      <button
-        onClick={() => step > 1 ? setStep((s) => s - 1) : router.push("/login")}
-        style={{
-          position: "absolute", top: 28, left: 20, zIndex: 2,
-          display: "flex", alignItems: "center", gap: 6,
-          background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)",
-          borderRadius: 10, padding: "8px 12px",
-          color: "rgba(255,255,255,0.6)", fontSize: 13, fontWeight: 600, cursor: "pointer",
-        }}
-      >
-        <ArrowLeft size={14} strokeWidth={2} /> Back
-      </button>
-      <form action={logout} style={{ position: "absolute", top: 28, right: 20, zIndex: 2 }}>
-        <button
-          type="submit"
-          style={{
-            display: "flex", alignItems: "center", gap: 6,
-            background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)",
-            borderRadius: 10, padding: "8px 12px",
-            color: "rgba(255,255,255,0.6)", fontSize: 13, fontWeight: 600, cursor: "pointer",
-          }}
-        >
-          Log out <LogOut size={14} strokeWidth={2} />
-        </button>
-      </form>
-
-      {/* Content */}
-      <div
-        style={{
-          position: "relative",
-          zIndex: 1,
-          width: "100%",
-          maxWidth: 480,
-          animation: `fp-fade-up 0.5s ${easing} both`,
-        }}
-      >
-
-        {/* Step indicator */}
-        {step <= 4 && (
-          <StepProgress step={step} total={4} />
-        )}
-
-        {/* Step content */}
-        <div key={step} style={{ animation: `fp-fade-up 0.35s ${easing} both` }}>
-          {step === 1 && (
-            <BookingLinkStep
-              handle={handle}
-              onHandleChange={(v) => { setHandle(v); setHandleAvailable(null); setHandleReason(null); }}
-              available={handleAvailable}
-              reason={handleReason}
-              checking={checkingHandle}
-              onCheck={checkHandle}
-            />
-          )}
-          {step === 2 && (
-            <ServicesStep
-              services={services}
-              onAdd={addService}
-              onRemove={removeService}
-              onPriceChange={updateSvcPrice}
-            />
-          )}
-          {step === 3 && (
-            <TeamStep members={members} onAdd={addMember} onRemove={removeMember} />
-          )}
-          {step === 4 && (
-            <AutoPilotStep flows={flows} onToggle={toggleFlow} />
-          )}
-          {step === 5 && (
-            <CompleteScreen
-              displayName={displayName}
-              handle={handle}
-              serviceCount={services.length}
-              teamCount={members.length}
-              flowCount={activeFlows}
-              onDashboard={() => router.push(needsCard ? "/signup/card" : "/dashboard")}
-              needsCard={needsCard}
-            />
-          )}
-        </div>
-
-        {/* CTA */}
-        {step <= 4 && (
-          <div style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 12 }}>
-            {stepError && (
-              <p style={{ color: "rgb(252,165,165)", fontSize: 13, textAlign: "center", margin: 0 }}>{stepError}</p>
-            )}
-            <button
-              onClick={handleContinue}
-              disabled={isContinueDisabled}
-              style={{
-                width: "100%",
-                padding: "15px 0",
-                borderRadius: 14,
-                background: isContinueDisabled ? "rgba(109,40,217,0.35)" : ACCENT,
-                border: "none",
-                color: "white",
-                fontSize: 15,
-                fontWeight: 700,
-                cursor: isContinueDisabled ? "not-allowed" : "pointer",
-                opacity: isContinueDisabled ? 0.6 : 1,
-                boxShadow: isContinueDisabled ? "none" : "0 4px 24px rgba(109,40,217,0.35)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                transition: "all 0.2s",
-                letterSpacing: "-0.01em",
-              }}
-            >
-              {btnLabel}
-              <ArrowRight size={16} strokeWidth={2.5} />
-            </button>
-          </div>
-        )}
+    <>
+      <div>
+        <p style={eyebrow}>Already built for you</p>
+        <h1 style={h1}>Your booking page is ready.</h1>
       </div>
-    </div>
+      <div style={{ borderRadius: 18, border: `1px solid ${C.border}`, background: C.card, padding: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
+          <span style={{ width: 44, height: 44, borderRadius: 12, background: ACCENT, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 800 }}>
+            {initial}
+          </span>
+          <span>
+            <span style={{ display: "block", color: C.text, fontWeight: 700, fontSize: 16 }}>{shopName}</span>
+            <span style={{ color: C.sub, fontSize: 13 }}>{hours}</span>
+          </span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {services.slice(0, 4).map((s) => (
+            <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, border: `1px solid ${C.border}` }}>
+              <span style={{ flex: 1 }}>
+                <span style={{ display: "block", color: C.text, fontSize: 15, fontWeight: 600 }}>{s.name}</span>
+                <span style={{ color: C.sub, fontSize: 13 }}>{s.mins} min</span>
+              </span>
+              <span style={{ padding: "6px 14px", borderRadius: 999, background: ACCENT, color: "#fff", fontSize: 13, fontWeight: 700 }}>Book</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, borderRadius: 14, border: `1px solid ${C.border}`, padding: "8px 8px 8px 14px" }}>
+        <span style={{ flex: 1, color: C.text, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{link}</span>
+        <button
+          onClick={copy}
+          style={{ display: "flex", alignItems: "center", gap: 6, height: 36, padding: "0 12px", borderRadius: 10, border: "none", background: copied ? GREEN : ACCENT, color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
+        >
+          {copied ? <Check size={14} strokeWidth={3} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <div style={{ flex: 1 }} />
+      <PrimaryButton onClick={onNext}>See Flow in action</PrimaryButton>
+    </>
+  );
+}
+
+function Alerts({ amount, onDone }: { amount: number; onDone: (on: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (on: boolean) => {
+    setBusy(true);
+    await onDone(on);
+  };
+  const example = useMemo(() => `AutoPilot filled your 2:30 with Jordan. +$${amount} saved.`, [amount]);
+
+  return (
+    <>
+      <div style={{ flex: 1 }} />
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 12, borderRadius: 18, border: `1px solid ${C.border}`, background: C.card, padding: 14 }}>
+        <span style={{ width: 36, height: 36, borderRadius: 10, background: ACCENT, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Bell size={18} color="#fff" />
+        </span>
+        <span style={{ flex: 1 }}>
+          <span style={{ display: "flex", justifyContent: "space-between", color: C.text, fontSize: 14, fontWeight: 700 }}>
+            Flow <span style={{ color: C.sub, fontWeight: 500, fontSize: 12 }}>now</span>
+          </span>
+          <span style={{ display: "block", color: C.text, fontSize: 14, lineHeight: 1.4, marginTop: 2 }}>{example}</span>
+        </span>
+      </div>
+      <div>
+        <h1 style={h1}>Want a ping when Flow saves you money?</h1>
+        <p style={lead}>Only for filled slots, new bookings and anything that needs you. Never promos.</p>
+      </div>
+      <div style={{ flex: 1 }} />
+      <PrimaryButton disabled={busy} onClick={() => run(true)}>Turn on alerts</PrimaryButton>
+      <button
+        disabled={busy}
+        onClick={() => run(false)}
+        style={{ height: 52, borderRadius: 14, border: `1px solid ${C.border}`, background: "transparent", color: C.text, fontSize: 16, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", marginTop: -8 }}
+      >
+        Not now
+      </button>
+    </>
   );
 }
