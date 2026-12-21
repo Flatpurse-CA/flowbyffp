@@ -93,7 +93,6 @@ export default function LandingNav({ active = "home", variant = "v1" }: { active
 
         {renderLinks()}
 
-        {v2 ? (
           <div className="h3-account-btn" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 28 }}>
             <Link href="/login" className="nav-v2-login" style={{ fontSize: 16, fontWeight: 500, color: V2_MUTED, textDecoration: "none" }}>
               Log in
@@ -117,9 +116,6 @@ export default function LandingNav({ active = "home", variant = "v1" }: { active
               Start your free trial
             </Link>
           </div>
-        ) : (
-          renderAccountButton()
-        )}
 
         {/* Mobile: padlock to sign in, plus the menu toggle */}
         <div className="h3-nav-mobile" style={{ alignItems: "center", gap: 10 }}>
@@ -250,41 +246,7 @@ export default function LandingNav({ active = "home", variant = "v1" }: { active
     );
   }
 
-  function renderAccountButton() {
-    return (
-        <Link
-          href="/login"
-          className="h3-account-btn"
-          style={{
-            position: "relative",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 10,
-            background: PURPLE,
-            color: "#fff",
-            fontSize: 15,
-            padding: "10px 20px",
-            borderRadius: 100,
-            textDecoration: "none",
-          }}
-        >
-          <img
-            src="/home3/btn-glow.svg"
-            alt=""
-            style={{
-              position: "absolute",
-              top: -14,
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: "148%",
-              pointerEvents: "none",
-            }}
-          />
-          <img src="/home3/lock-icon.svg" alt="" width={18} height={18} style={{ position: "relative" }} />
-          <span style={{ position: "relative" }}>Account</span>
-        </Link>
-    );
-  }
+
 
   function renderDrawer() {
     return (
