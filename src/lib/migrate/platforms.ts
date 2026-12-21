@@ -35,6 +35,7 @@ export const PLATFORMS: Platform[] = [
     name: "Square",
     steps: [
       "Clients: Dashboard > Customers > Directory > Import/Export > Export Customers > All Customers > Download",
+      "Appointments: Appointments > Settings > History > Export",
       "Services: Items > Item library > Actions > Export library",
       "Note: Square only exports customers attached to a sale, signed up by email, or imported",
     ],
