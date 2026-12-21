@@ -7,7 +7,8 @@ import { SwitchClient } from "./SwitchClient";
 import "@/app/home-4/home-4.css";
 import "./switch.css";
 
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
+// Variable Inter so the reference weights (550/650/670/690) render exactly.
+const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = seoMetadata({
   title: "Switch to Flow | FlatPurse Flow",

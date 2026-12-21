@@ -38,6 +38,7 @@ export const LEARN_LINKS: SiteLink[] = [
 ];
 
 export const TOOL_LINKS: SiteLink[] = [
+  { href: "/switch", label: "Switch to Flow" },
   { href: "/no-show-calculator", label: "No-show cost calculator" },
   { href: "/compare/flow-vs-fresha-booksy-vagaro", label: "Flow vs Fresha, Booksy, Vagaro" },
   { href: "/software", label: "All cities" },
