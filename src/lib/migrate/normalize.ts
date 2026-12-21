@@ -3,6 +3,8 @@
 // columns by alias, and normalizes names, money, durations and dates.
 // Pure, runs in the browser; the server re-validates everything it receives.
 
+import { shopWallTimeToUTC } from "@/lib/dashboard/shopTime";
+
 export type ImportKind = "clients" | "services" | "staff" | "appointments";
 
 export const KIND_LABELS: Record<ImportKind, string> = {
@@ -81,7 +83,9 @@ export function autoMap(kind: ImportKind, headers: string[]): ColumnMap {
     for (const f of fields) {
       if (map[f.key] !== -1) continue;
       for (const alias of f.aliases) {
-        const idx = normed.findIndex((h, i) => !used.has(i) && (pass === "exact" ? h === alias : alias.length >= 5 && h.includes(alias)));
+        // The loose pass never picks an ID column: Square's "Square Customer ID"
+        // contains "customer" and would otherwise become every client's name.
+        const idx = normed.findIndex((h, i) => !used.has(i) && (pass === "exact" ? h === alias : alias.length >= 5 && h.includes(alias) && !/ids?$/.test(h)));
         if (idx !== -1) { map[f.key] = idx; used.add(idx); break; }
       }
     }
@@ -229,7 +233,9 @@ export function normalizeRows(kind: ImportKind, rows: string[][], map: ColumnMap
       const phone = get(r, "phone") || null;
       // Spec 7: flag rows with no phone and no email; they can't be messaged or matched.
       if (!email && !phone) { skip(r, name ? "No phone or email" : "Empty row"); continue; }
-      const lastVisit = parseDateTime(get(r, "lastVisit"), undefined, dayFirst);
+      // Date only: pin it to midday shop time so it shows on the same day anywhere.
+      const lastLocal = parseDateTime(get(r, "lastVisit"), undefined, dayFirst);
+      const lastVisit = lastLocal ? shopWallTimeToUTC(isoDate(lastLocal)!, "12:00") : null;
       ok.push({
         name: name || email || phone!, email, phone,
         birthday: isoDate(parseDateTime(get(r, "birthday"), undefined, dayFirst)),
@@ -250,7 +256,11 @@ export function normalizeRows(kind: ImportKind, rows: string[][], map: ColumnMap
       if (!name) { skip(r, "No name"); continue; }
       ok.push({ name, email: get(r, "email").toLowerCase() || null, role: get(r, "role") || null });
     } else {
-      const startsAt = parseDateTime(get(r, dateCol), get(r, "time"), dayFirst);
+      // Exports carry wall-clock times with no zone. Read them as shop time
+      // (how the calendar shows bookings), not the uploader's computer time,
+      // so an import done from another timezone lands at the right hour.
+      const local = parseDateTime(get(r, dateCol), get(r, "time"), dayFirst);
+      const startsAt = local ? shopWallTimeToUTC(isoDate(local)!, `${local.getHours()}:${local.getMinutes()}`) : null;
       const clientName = joinName(get(r, "clientName"), get(r, "clientFirst"), get(r, "clientLast"));
       const clientEmail = get(r, "clientEmail").toLowerCase() || null;
       if (!startsAt || (!clientName && !clientEmail)) { skip(r, !startsAt ? "Date or time not readable" : "No client name or email"); continue; }
