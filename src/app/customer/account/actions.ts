@@ -28,18 +28,18 @@ export async function updateBirthday(dateOfBirth: string): Promise<{ error?: str
 // entered from the dashboard (createAppointment/updateAppointmentDetails),
 // not something written by or meant for the customer, so this only selects
 // columns that are safe to send back to the customer's own browser.
-export type MyBooking = Omit<AppointmentRow, "client_notes">;
+export type MyBooking = Omit<AppointmentRow, "client_notes"> & { shops?: { timezone: string | null } | null };
 
 export async function listMyBookings(): Promise<MyBooking[]> {
   const { supabase, customerId } = await requireCustomer();
 
   const { data } = await supabase
     .from("appointments")
-    .select("id, customer_id, client_name, client_phone, client_email, service_name, stylist_name, staff_id, starts_at, duration_minutes, price, deposit_amount, status, tip_amount, payment_method, paid_amount")
+    .select("id, customer_id, client_name, client_phone, client_email, service_name, stylist_name, staff_id, starts_at, duration_minutes, price, deposit_amount, status, tip_amount, payment_method, paid_amount, shops(timezone)")
     .eq("customer_id", customerId)
     .order("starts_at", { ascending: false });
 
-  return (data ?? []) as MyBooking[];
+  return (data ?? []) as unknown as MyBooking[];
 }
 
 export async function cancelMyBooking(appointmentId: string) {
@@ -66,13 +66,13 @@ export async function cancelMyBooking(appointmentId: string) {
   revalidatePath("/customer/account");
 
   if (appt.client_email) {
-    const { data: shop } = await admin.from("shops").select("name").eq("id", appt.shop_id).maybeSingle();
+    const { data: shop } = await admin.from("shops").select("name, timezone").eq("id", appt.shop_id).maybeSingle();
     if (shop) {
       try {
         await sendBookingCancelledEmail(appt.client_email as string, {
           shopName: shop.name as string,
           serviceName: appt.service_name as string,
-          startsAt: appt.starts_at as string,
+          startsAt: appt.starts_at as string, tz: (shop?.timezone as string | null) ?? null,
           cancelledBy: "you",
         });
       } catch {

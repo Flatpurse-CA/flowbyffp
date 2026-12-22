@@ -13,16 +13,17 @@ export default async function TimeOfferPage({ params }: { params: Promise<{ toke
   const { data: link } = await admin.from("time_offer_links").select("client_name, booking_id, offer_id").eq("token", token).maybeSingle();
   if (!link) notFound();
   const { data: offer } = await admin.from("time_offers")
-    .select("slot_times, expires_at, booked_slot, booking_id, shops(name, handle), services(name), staff(full_name)")
+    .select("slot_times, expires_at, booked_slot, booking_id, shops(name, handle, timezone), services(name), staff(full_name)")
     .eq("id", link.offer_id).maybeSingle();
   if (!offer) notFound();
 
-  const shop = offer.shops as unknown as { name: string; handle: string | null };
+  const shop = offer.shops as unknown as { name: string; handle: string | null; timezone: string | null };
   const now = new Date().toISOString();
   const state = link.booking_id ? "mine" : offer.booking_id ? "gone" : offer.expires_at < now ? "expired" : "open";
   return (
     <TapTimes
       token={token}
+      tz={shop?.timezone ?? "America/Edmonton"}
       firstName={(link.client_name as string).split(" ")[0]}
       shopName={shop?.name ?? ""}
       bookingUrl={shop?.handle ? `/book/${shop.handle}` : null}

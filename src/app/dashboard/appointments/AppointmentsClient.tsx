@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -19,24 +20,23 @@ import { computeTax, type ShopTaxSettings } from "@/lib/tax";
 
 // ─── Timezone-aware formatting (shop is Edmonton-based) ───────────────────────
 
-const TZ = "America/Edmonton";
 
-function dateKey(d: Date) {
+function dateKey(d: Date, TZ: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
-function dateLabelFor(d: Date, now: Date) {
-  const dStr = dateKey(d);
-  const todayStr = dateKey(now);
+function dateLabelFor(d: Date, now: Date, TZ: string) {
+  const dStr = dateKey(d, TZ);
+  const todayStr = dateKey(now, TZ);
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   if (dStr === todayStr) return "Today";
-  if (dStr === dateKey(tomorrow)) return "Tomorrow";
+  if (dStr === dateKey(tomorrow, TZ)) return "Tomorrow";
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }).format(d);
 }
-function timeLabelFor(d: Date) {
+function timeLabelFor(d: Date, TZ: string) {
   return new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(d);
 }
-function hourFor(d: Date) {
+function hourFor(d: Date, TZ: string) {
   return parseInt(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hour12: false }).format(d), 10) % 24;
 }
 function initialsFor(name: string) {
@@ -63,7 +63,7 @@ type ApptRecord = {
   startsAt: string; hour: number;
 };
 
-function rowToAppt(row: AppointmentRow, now: Date): ApptRecord {
+function rowToAppt(row: AppointmentRow, now: Date, TZ: string): ApptRecord {
   const d = new Date(row.starts_at);
   return {
     id: row.id,
@@ -75,8 +75,8 @@ function rowToAppt(row: AppointmentRow, now: Date): ApptRecord {
     price: fmtPrice(Number(row.price)),
     rawPrice: Number(row.price),
     duration: row.duration_minutes,
-    dateLabel: dateLabelFor(d, now),
-    time: timeLabelFor(d),
+    dateLabel: dateLabelFor(d, now, TZ),
+    time: timeLabelFor(d, TZ),
     status: row.status,
     phone: row.client_phone || "",
     email: row.client_email || "",
@@ -84,7 +84,7 @@ function rowToAppt(row: AppointmentRow, now: Date): ApptRecord {
     depositAmount: row.deposit_amount != null ? fmtPrice(Number(row.deposit_amount)) : undefined,
     discount: row.discount_amount ? { amount: fmtPrice(Number(row.discount_amount)), reason: row.discount_reason || "Discount" } : undefined,
     startsAt: row.starts_at,
-    hour: hourFor(d),
+    hour: hourFor(d, TZ),
   };
 }
 
@@ -120,7 +120,7 @@ function to24h(t: string) {
   if (ampm === "AM" && h === 12) h = 0;
   return `${String(h).padStart(2, "0")}:${mStr}`;
 }
-function edmontonOffsetFor(dateStr: string) {
+function offsetFor(dateStr: string, TZ: string) {
   // Resolve the UTC offset for this specific calendar date (handles MST/MDT
   // correctly) instead of relying on the executing machine's local timezone.
   const probe = new Date(`${dateStr}T12:00:00Z`);
@@ -132,13 +132,14 @@ function edmontonOffsetFor(dateStr: string) {
   const min = m[2] ? parseInt(m[2], 10) : 0;
   return `${h < 0 ? "-" : "+"}${String(Math.abs(h)).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 }
-function combineDateTime(dateStr: string, timeStr: string) {
-  return new Date(`${dateStr}T${to24h(timeStr)}:00${edmontonOffsetFor(dateStr)}`).toISOString();
+function combineDateTime(dateStr: string, timeStr: string, TZ: string) {
+  return new Date(`${dateStr}T${to24h(timeStr)}:00${offsetFor(dateStr, TZ)}`).toISOString();
 }
 
 // ─── New Appointment Overlay ───────────────────────────────────────────────────
 
 function NewBookingOverlay({ onClose, onCreated, staff, selfStaffId, initialClientName }: { onClose: () => void; onCreated: () => void; staff: StaffRow[]; selfStaffId?: string | null; initialClientName?: string }) {
+  const TZ = useShopTz();
   const [clientQ, setClientQ] = useState(initialClientName ?? "");
   const [selectedService, setSelectedService] = useState("");
   const [selectedStaffId, setSelectedStaffId] = useState(selfStaffId ?? "");
@@ -175,7 +176,7 @@ function NewBookingOverlay({ onClose, onCreated, staff, selfStaffId, initialClie
         serviceName: selectedService,
         stylistName: selectedStylist,
         staffId: selectedStaffId || undefined,
-        startsAt: combineDateTime(selectedDate, selectedTime),
+        startsAt: combineDateTime(selectedDate, selectedTime, TZ),
         durationMinutes: parseInt(duration, 10) || 30,
         price: parseFloat(price) || 0,
         requireDeposit: deposit,
@@ -698,6 +699,7 @@ function CloseOutModal({ appt, onClose, onCompleted, stripeTerminalLocationId, t
 // ─── Appointment Detail overlay ────────────────────────────────────────────
 
 function AppointmentDetail({ appt, onClose, onCloseOut, onChanged }: { appt: ApptRecord; onClose: () => void; onCloseOut: () => void; onChanged: () => void }) {
+  const TZ = useShopTz();
   const [status, setStatus] = useState<AppointmentStatus>(appt.status);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
@@ -728,7 +730,7 @@ function AppointmentDetail({ appt, onClose, onCloseOut, onChanged }: { appt: App
     setError(null);
     setBusy(true);
     try {
-      await rescheduleAppointment(appt.id, combineDateTime(newDate, newTime));
+      await rescheduleAppointment(appt.id, combineDateTime(newDate, newTime, TZ));
       onChanged();
       onClose();
     } catch (e) {
@@ -1136,6 +1138,7 @@ function DayView({ appts, bookingUrl, onNewBooking, onSelect }: {
 // ─── Week view ────────────────────────────────────────────────────────────────
 
 function WeekView({ appts }: { appts: ApptRecord[] }) {
+  const TZ = useShopTz();
   const weekDays = useMemo(() => {
     const now = new Date();
     const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -1147,18 +1150,18 @@ function WeekView({ appts }: { appts: ApptRecord[] }) {
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(monday);
       d.setDate(monday.getDate() + i);
-      const key = dateKey(d);
-      const dayAppts = appts.filter(a => a.status !== "cancelled" && dateKey(new Date(a.startsAt)) === key);
+      const key = dateKey(d, TZ);
+      const dayAppts = appts.filter(a => a.status !== "cancelled" && dateKey(new Date(a.startsAt), TZ) === key);
       const revenue = dayAppts.reduce((sum, a) => sum + (parseFloat(a.price.replace(/[^0-9.]/g, "")) || 0), 0);
       return {
         label: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" }).format(d),
         date: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }).format(d),
-        isToday: key === dateKey(now),
+        isToday: key === dateKey(now, TZ),
         booked: dayAppts.length,
         revenue,
       };
     });
-  }, [appts]);
+  }, [appts, TZ]);
 
   const maxBooked = Math.max(1, ...weekDays.map(d => d.booked));
   const weekTotal = weekDays.reduce((s, d) => s + d.revenue, 0);
@@ -1314,6 +1317,7 @@ const STATUS_FILTER_TITLE: Record<BookingsStatusFilter, string> = {
 };
 
 export function AppointmentsClient({ initialAppointments, bookingUrl, staff, selfStaffId, statusFilter, stripeTerminalLocationId, taxSettings, taxExemptServices }: { initialAppointments: AppointmentRow[]; bookingUrl: string | null; staff: StaffRow[]; selfStaffId?: string | null; statusFilter?: BookingsStatusFilter; stripeTerminalLocationId?: string | null; taxSettings: ShopTaxSettings; taxExemptServices: string[] }) {
+  const TZ = useShopTz();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [view, setView]           = useState<View>("Day");
@@ -1341,7 +1345,7 @@ export function AppointmentsClient({ initialAppointments, bookingUrl, staff, sel
   }, []);
 
   const now = useMemo(() => new Date(), []);
-  const allAppts = useMemo(() => initialAppointments.map(r => rowToAppt(r, now)), [initialAppointments, now]);
+  const allAppts = useMemo(() => initialAppointments.map(r => rowToAppt(r, now, TZ)), [initialAppointments, now, TZ]);
   const appts = useMemo(() => {
     if (statusFilter === "active") return allAppts.filter(a => a.status === "confirmed" || a.status === "deposit");
     if (statusFilter === "cancelled") return allAppts.filter(a => a.status === "cancelled");

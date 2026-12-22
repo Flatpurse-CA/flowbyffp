@@ -9,7 +9,7 @@ const site = () => (process.env.NEXT_PUBLIC_SITE_URL || "https://flow.flatpurse.
 export async function sendVoiceConfirmation(shop: VoiceShop, input: {
   phone: string; service: string; startsAt: string; staffName: string | null; manageToken: string | null; changed?: boolean; depositNote?: string | null;
 }) {
-  const when = spokenTime(input.startsAt);
+  const when = spokenTime(input.startsAt, shop.timezone ?? undefined);
   const who = input.staffName ? ` with ${input.staffName}` : "";
   const lead = input.changed ? "your booking moved to" : "you're booked for";
   const link = input.manageToken ? ` Manage or cancel: ${site()}/a/${input.manageToken}` : "";

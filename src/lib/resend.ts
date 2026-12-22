@@ -358,9 +358,10 @@ function apptDataBlock(input: {
   `;
 }
 
-function formatApptWhen(startsAt: string) {
+// tz is the shop's IANA zone (shops.timezone); Edmonton only as a fallback.
+function formatApptWhen(startsAt: string, tz?: string | null) {
   return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Edmonton", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+    timeZone: tz || "America/Edmonton", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
   }).format(new Date(startsAt));
 }
 
@@ -388,11 +389,11 @@ export async function sendStaffInviteEmail(to: string, input: { shopName: string
   return send({ to, subject, html });
 }
 
-export async function sendBookingConfirmationEmail(to: string, input: {
+export async function sendBookingConfirmationEmail(to: string, input: { tz?: string | null;
   appointmentId: string; shopName: string; serviceName: string; startsAt: string; durationMinutes: number; stylistName: string | null;
   streetAddress?: string | null; city?: string | null; province?: string | null; shopPhone?: string | null; manageUrl?: string;
 }) {
-  const when = formatApptWhen(input.startsAt);
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { address, mapsUrl } = formatShopAddress(input);
 
   const ics = buildBookingIcs({
@@ -432,11 +433,11 @@ export async function sendPasswordChangedEmail(to: string, input: { firstName?: 
   return send({ to, subject, html });
 }
 
-export async function sendBookingConfirmedEmail(to: string, input: {
+export async function sendBookingConfirmedEmail(to: string, input: { tz?: string | null;
   appointmentId: string; shopName: string; serviceName: string; startsAt: string; durationMinutes: number; stylistName: string | null;
   streetAddress?: string | null; city?: string | null; province?: string | null; shopPhone?: string | null;
 }) {
-  const when = formatApptWhen(input.startsAt);
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { address, mapsUrl } = formatShopAddress(input);
 
   const ics = buildBookingIcs({
@@ -453,14 +454,14 @@ export async function sendBookingConfirmedEmail(to: string, input: {
   return send({ to, subject, html, attachments: [{ filename: "booking.ics", content: Buffer.from(ics).toString("base64"), contentType: "text/calendar" }] });
 }
 
-export async function sendBookingDeclinedEmail(to: string, input: { shopName: string; serviceName: string; startsAt: string }) {
-  const when = formatApptWhen(input.startsAt);
+export async function sendBookingDeclinedEmail(to: string, input: { tz?: string | null; shopName: string; serviceName: string; startsAt: string }) {
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { subject, html } = await renderTemplate("booking_declined", { shopName: input.shopName, serviceName: input.serviceName, when });
   return send({ to, subject, html });
 }
 
-export async function sendBookingCancelledEmail(to: string, input: { shopName: string; serviceName: string; startsAt: string; cancelledBy: "shop" | "you" }) {
-  const when = formatApptWhen(input.startsAt);
+export async function sendBookingCancelledEmail(to: string, input: { tz?: string | null; shopName: string; serviceName: string; startsAt: string; cancelledBy: "shop" | "you" }) {
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { subject, html } = await renderTemplate("booking_cancelled", {
     serviceName: input.serviceName, shopName: input.shopName, when,
     cancelledBySuffix: input.cancelledBy === "shop" ? " by the shop" : "",
@@ -468,11 +469,11 @@ export async function sendBookingCancelledEmail(to: string, input: { shopName: s
   return send({ to, subject, html });
 }
 
-export async function sendBookingRescheduledEmail(to: string, input: {
+export async function sendBookingRescheduledEmail(to: string, input: { tz?: string | null;
   appointmentId: string; shopName: string; serviceName: string; startsAt: string; durationMinutes: number; stylistName: string | null;
   streetAddress?: string | null; city?: string | null; province?: string | null; shopPhone?: string | null;
 }) {
-  const when = formatApptWhen(input.startsAt);
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { address, mapsUrl } = formatShopAddress(input);
 
   const ics = buildBookingIcs({
@@ -489,11 +490,11 @@ export async function sendBookingRescheduledEmail(to: string, input: {
   return send({ to, subject, html, attachments: [{ filename: "booking.ics", content: Buffer.from(ics).toString("base64"), contentType: "text/calendar" }] });
 }
 
-export async function sendAppointmentReminderEmail(to: string, input: {
+export async function sendAppointmentReminderEmail(to: string, input: { tz?: string | null;
   shopName: string; serviceName: string; startsAt: string; stylistName: string | null;
   streetAddress?: string | null; city?: string | null; province?: string | null; shopPhone?: string | null;
 }) {
-  const when = formatApptWhen(input.startsAt);
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { address, mapsUrl } = formatShopAddress(input);
 
   const { subject, html } = await renderTemplate("appointment_reminder", {
@@ -505,8 +506,8 @@ export async function sendAppointmentReminderEmail(to: string, input: {
   return send({ to, subject, html });
 }
 
-export async function sendNoShowEmail(to: string, input: { shopName: string; serviceName: string; startsAt: string }) {
-  const when = formatApptWhen(input.startsAt);
+export async function sendNoShowEmail(to: string, input: { tz?: string | null; shopName: string; serviceName: string; startsAt: string }) {
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { subject, html } = await renderTemplate("no_show", { serviceName: input.serviceName, shopName: input.shopName, when });
   return send({ to, subject, html });
 }
@@ -527,10 +528,10 @@ export async function sendReviewRequestEmail(to: string, input: { shopName: stri
   return send({ to, subject, html });
 }
 
-export async function sendNewBookingAlertEmail(to: string, input: {
+export async function sendNewBookingAlertEmail(to: string, input: { tz?: string | null;
   clientName: string; serviceName: string; startsAt: string; stylistName: string | null; dashboardUrl: string;
 }) {
-  const when = formatApptWhen(input.startsAt);
+  const when = formatApptWhen(input.startsAt, input.tz);
   const { subject, html } = await renderTemplate("new_booking_alert", {
     clientName: input.clientName, serviceName: input.serviceName, stylistLine: stylistLine(input.stylistName),
   }, {

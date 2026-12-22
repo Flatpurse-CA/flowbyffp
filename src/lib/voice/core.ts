@@ -27,6 +27,7 @@ export type VoiceShop = {
   handle: string | null;
   phone: string | null;
   voice_enabled: boolean;
+  timezone: string | null;
 };
 
 export type VoiceCtx = { admin: SupabaseClient; shop: VoiceShop; conversationId: string | null; body: Record<string, unknown> };
@@ -67,7 +68,7 @@ export async function voiceAuth(req: Request): Promise<VoiceCtx | NextResponse> 
   const admin = createAdminClient();
   const { data: shop } = await admin
     .from("shops")
-    .select("id, name, owner_id, handle, phone, voice_enabled, voice_api_key_hash, plan, trial_started_at, subscription_status, trial_override, trial_paused_at")
+    .select("id, name, owner_id, handle, phone, voice_enabled, timezone, voice_api_key_hash, plan, trial_started_at, subscription_status, trial_override, trial_paused_at")
     .eq("voice_api_key_hash", hashKey(key))
     .maybeSingle();
 

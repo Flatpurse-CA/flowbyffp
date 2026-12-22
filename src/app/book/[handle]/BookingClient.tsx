@@ -34,7 +34,7 @@ async function confirmOnShopAccount(clientSecret: string, stripeAccount: string)
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Shop = { id: string; name: string; city: string; province: string; streetAddress: string | null; stripeConnected: boolean; profileImageUrl: string | null; coverImageUrl: string | null; phone: string | null; email: string | null; policy: Policy; mobile: { enabled: boolean; fee: number } };
+type Shop = { id: string; name: string; city: string; province: string; streetAddress: string | null; stripeConnected: boolean; profileImageUrl: string | null; coverImageUrl: string | null; phone: string | null; email: string | null; policy: Policy; mobile: { enabled: boolean; fee: number }; tz: string };
 type Service = { id: string; name: string; price: number; duration_minutes: number; category: string | null };
 type Staff = { id: string; full_name: string; role: string | null; color: string };
 type BusinessHour = { weekday: number; open: boolean; start_time: string; end_time: string };
@@ -51,8 +51,8 @@ function fmtDuration(mins: number) {
   return `${h}h ${m}m`;
 }
 
-function fmtTime(iso: string) {
-  return new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+function fmtTime(iso: string, tz: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }
 
 function fmtDayLabel(d: Date) {
@@ -86,13 +86,13 @@ function fmtHourLabel(hhmm: string) {
   return m === 0 ? `${h12}${period}` : `${h12}:${String(m).padStart(2, "0")}${period}`;
 }
 
-function computeOpenStatus(businessHours: BusinessHour[]): { openNow: boolean; label: string } | null {
+function computeOpenStatus(businessHours: BusinessHour[], tz: string): { openNow: boolean; label: string } | null {
   if (businessHours.length === 0) return null;
 
   const now = new Date();
-  const dayStr = new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", weekday: "short" }).format(now);
+  const dayStr = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(now);
   const weekday = WEEKDAY_FROM_SHORT[dayStr];
-  const timeStr = new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+  const timeStr = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
   const [nowH, nowM] = timeStr.split(":").map(Number);
   const nowMinutes = nowH * 60 + nowM;
 
@@ -233,7 +233,7 @@ export function BookingClient({ shop, services, staff, businessHours, initialCus
     return { label, day, dateStr, open };
   });
 
-  const openStatus = useMemo(() => computeOpenStatus(businessHours), [businessHours]);
+  const openStatus = useMemo(() => computeOpenStatus(businessHours, shop.tz), [businessHours, shop.tz]);
 
   const tabs = useMemo(() => {
     const t: { id: "services" | "team" | "hours" | "reviews"; label: string; count: number | null }[] = [
@@ -560,6 +560,7 @@ export function BookingClient({ shop, services, staff, businessHours, initialCus
 
             {step === "datetime" && (
               <DateTimeStep
+                tz={shop.tz}
                 service={service} staff={staff} dayRows={dayRows}
                 staffId={staffId} setStaffId={setStaffId}
                 date={date} setDate={setDate}
@@ -587,6 +588,7 @@ export function BookingClient({ shop, services, staff, businessHours, initialCus
             )}
             {step === "confirm" && customer && (
               <ConfirmStep
+                tz={shop.tz}
                 service={service} staffName={staffId === "any" ? "Anyone available" : staff.find(s => s.id === staffId)?.full_name ?? "Anyone available"}
                 time={time!} customer={customer} notes={notes} setNotes={setNotes} mobile={shop.mobile} address={address} setAddress={setAddress} postal={postal} setPostal={setPostal}
                 error={bookingError} submitting={booking} stripeConnected={shop.stripeConnected} policyLine={policyText(shop.policy, service?.price ?? 0)}
@@ -617,8 +619,8 @@ export function BookingClient({ shop, services, staff, businessHours, initialCus
 
 // ─── Step: date & time ──────────────────────────────────────────────────────────
 
-function DateTimeStep({ service, staff, dayRows, staffId, setStaffId, date, setDate, time, setTime, slots, loadingSlots, onBack, onNext }: {
-  service: Service; staff: Staff[];
+function DateTimeStep({ tz, service, staff, dayRows, staffId, setStaffId, date, setDate, time, setTime, slots, loadingSlots, onBack, onNext }: {
+  tz: string; service: Service; staff: Staff[];
   dayRows: { label: string; day: number; dateStr: string; open: boolean }[];
   staffId: string | "any"; setStaffId: (v: string | "any") => void;
   date: string | null; setDate: (v: string) => void;
@@ -697,7 +699,7 @@ function DateTimeStep({ service, staff, dayRows, staffId, setStaffId, date, setD
                   color: time === t ? "white" : "var(--cust-text)",
                   fontSize: 12.5, fontWeight: time === t ? 700 : 500, cursor: "pointer",
                 }}>
-                  {fmtTime(t)}
+                  {fmtTime(t, tz)}
                 </button>
               ))}
             </div>
@@ -787,8 +789,8 @@ function AccountStep({ onBack, onAuthed }: { onBack: () => void; onAuthed: (c: C
 
 // ─── Step: confirm ──────────────────────────────────────────────────────────────
 
-function ConfirmStep({ service, staffName, time, customer, notes, setNotes, mobile, address, setAddress, postal, setPostal, error, submitting, stripeConnected, policyLine, onBack, onConfirm }: {
-  service: Service; staffName: string; time: string; customer: Customer;
+function ConfirmStep({ tz, service, staffName, time, customer, notes, setNotes, mobile, address, setAddress, postal, setPostal, error, submitting, stripeConnected, policyLine, onBack, onConfirm }: {
+  tz: string; service: Service; staffName: string; time: string; customer: Customer;
   notes: string; setNotes: (v: string) => void;
   mobile: { enabled: boolean; fee: number }; address: string; setAddress: (v: string) => void; postal: string; setPostal: (v: string) => void;
   error: string | null; submitting: boolean; stripeConnected: boolean; policyLine: string;
@@ -808,7 +810,7 @@ function ConfirmStep({ service, staffName, time, customer, notes, setNotes, mobi
         {[
           { label: "Service", value: service.name },
           { label: "With", value: staffName },
-          { label: "When", value: fmtTime(time) },
+          { label: "When", value: fmtTime(time, tz) },
           { label: "Total", value: `C$${service.price}`, bold: true },
         ].map((r, i) => (
           <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
@@ -1037,7 +1039,7 @@ function DoneStep({ service, time, shop, appointmentId, discount, referralsOn, o
           <p style={{ color: "white", fontSize: 20, fontWeight: 800, margin: 0 }}>{service.name}</p>
         </div>
         <div style={{ padding: "18px 22px", display: "flex", flexDirection: "column", gap: 8, textAlign: "left" }}>
-          <p style={{ color: "var(--cust-text)", fontSize: 13, fontWeight: 600, margin: 0 }}>{fmtTime(time)}</p>
+          <p style={{ color: "var(--cust-text)", fontSize: 13, fontWeight: 600, margin: 0 }}>{fmtTime(time, shop.tz)}</p>
           <p style={{ color: "var(--cust-text-sub)", fontSize: 12.5, margin: 0 }}>{fmtDuration(service.duration_minutes)} · C${(Number(service.price) - discount).toFixed(2).replace(/\.00$/, "")}{discount > 0 ? ` (C$${discount} referral discount)` : ""}</p>
           {address && (
             <a href={mapsUrl!} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--cust-text-sub)", fontSize: 12.5, textDecoration: "none", marginTop: 2 }}>

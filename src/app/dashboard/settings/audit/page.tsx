@@ -23,7 +23,7 @@ export default async function AuditPage() {
       {(data ?? []).map((r) => (
         <div key={r.id as number} style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", background: "var(--dsurface1)", border: "1px solid var(--dsurface3)", borderRadius: 10, padding: "10px 12px", fontSize: 13.5, color: "var(--dtext)" }}>
           <span><strong>{LABELS[r.action as string] ?? r.action}</strong> <span style={{ color: "var(--dw45)" }}>by {r.actor_role as string}{Object.keys(r.detail as object).length ? ` · ${Object.entries(r.detail as Record<string, unknown>).map(([k, v]) => `${k}: ${String(v)}`).join(", ")}` : ""}</span></span>
-          <span style={{ color: "var(--dw45)" }}>{new Date(r.created_at as string).toLocaleString("en-CA", { timeZone: "America/Edmonton" })}</span>
+          <span style={{ color: "var(--dw45)" }}>{new Date(r.created_at as string).toLocaleString("en-CA", { timeZone: ctx.timezone })}</span>
         </div>
       ))}
     </div>

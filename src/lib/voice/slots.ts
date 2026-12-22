@@ -11,8 +11,8 @@ const MIN_LEAD_MS = 15 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isHoldId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
-const inTimeOfDay = (iso: string, tod: string) => {
-  const h = localHour(iso);
+const inTimeOfDay = (iso: string, tod: string, tz: string) => {
+  const h = localHour(iso, tz);
   if (tod === "morning") return h < 12;
   if (tod === "afternoon") return h >= 12 && h < 17;
   if (tod === "evening") return h >= 17;
@@ -33,6 +33,7 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
   dateTo: string | null;
   timeOfDay: string | null;
   conversationId: string | null;
+  tz: string;
 }): Promise<VoiceSlot[]> {
   const nowIso = new Date().toISOString();
   // Expired holds go first (they'd block the one-open-hold index), then this
@@ -42,7 +43,7 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
     await admin.from("voice_holds").delete().eq("shop_id", input.shopId).is("consumed_at", null).eq("conversation_id", input.conversationId);
   }
 
-  const today = todayLocal();
+  const today = todayLocal(input.tz);
   const from = input.dateFrom && input.dateFrom > today ? input.dateFrom : today;
   const lastAllowed = addDays(from, MAX_DAYS - 1);
   const to = input.dateTo && input.dateTo >= from ? (input.dateTo < lastAllowed ? input.dateTo : lastAllowed) : addDays(from, 6);
@@ -52,7 +53,7 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
     const daySlots = await getAvailableSlots({ shopId: input.shopId, serviceId: input.service.id, staffId: input.staff?.id ?? "any", date: d });
     for (const s of daySlots) {
       if (new Date(s).getTime() < Date.now() + MIN_LEAD_MS) continue;
-      if (input.timeOfDay && !inTimeOfDay(s, input.timeOfDay)) continue;
+      if (input.timeOfDay && !inTimeOfDay(s, input.timeOfDay, input.tz)) continue;
       times.push(s);
       if (times.length >= MAX_SLOTS) break;
     }
@@ -100,7 +101,7 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
     }).select("id").single();
     // A unique-index conflict means another caller holds this exact chair and time: skip it.
     if (error || !hold) continue;
-    out.push({ slot_id: hold.id as string, start: isoWithOffset(t), spoken: spokenTime(t), staff_name: st?.full_name ?? null });
+    out.push({ slot_id: hold.id as string, start: isoWithOffset(t, input.tz), spoken: spokenTime(t, input.tz), staff_name: st?.full_name ?? null });
   }
   return out;
 }

@@ -7,7 +7,7 @@ import { getAvailableSlots } from "@/app/book/[handle]/actions";
 import { POLICY_COLUMNS, amountFor, insideWindow, type Policy } from "@/lib/booking/policy";
 import { chargeSavedCard } from "@/lib/booking/chargeFee";
 
-const TZ = "America/Edmonton";
+import { SHOP_TZ } from "@/lib/dashboard/shopTime";
 const DAY = 86_400_000;
 const valid = (t: string) => /^[a-f0-9]{24}$/.test(t);
 
@@ -47,8 +47,9 @@ export async function openTimesForLink(token: string): Promise<string[]> {
   const { data: svc } = await r.admin.from("services").select("id").eq("shop_id", r.a.shop_id).eq("name", r.a.service_name).maybeSingle();
   if (!svc) return [];
   const out: string[] = [];
+  const tz = (await r.admin.from("shops").select("timezone").eq("id", r.a.shop_id).maybeSingle()).data?.timezone ?? SHOP_TZ;
   for (let d = 0; d < 14 && out.length < 12; d++) {
-    const date = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(Date.now() + d * DAY));
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() + d * DAY));
     const s = await getAvailableSlots({ shopId: r.a.shop_id as string, serviceId: svc.id as string, staffId: (r.a.staff_id as string | null) ?? "any", date });
     out.push(...s.filter((x) => new Date(x).getTime() > Date.now() + 2 * 3_600_000).filter((_, i) => i % 2 === 0).slice(0, 2));
   }

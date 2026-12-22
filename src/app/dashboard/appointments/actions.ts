@@ -26,12 +26,12 @@ import {
   sendNoShowEmail,
 } from "@/lib/resend";
 
-type ShopEmailContext = { name: string; street_address: string | null; city: string | null; province: string | null; phone: string | null; handle: string | null };
+type ShopEmailContext = { name: string; street_address: string | null; city: string | null; province: string | null; phone: string | null; handle: string | null; timezone: string | null };
 
 async function getShopEmailContext(supabase: Awaited<ReturnType<typeof requireShop>>["supabase"], shopId: string): Promise<ShopEmailContext | null> {
   const { data } = await supabase
     .from("shops")
-    .select("name, street_address, city, province, phone, handle")
+    .select("name, street_address, city, province, phone, handle, timezone")
     .eq("id", shopId)
     .maybeSingle();
   return (data as ShopEmailContext | null) ?? null;
@@ -178,7 +178,7 @@ export async function rescheduleAppointment(id: string, startsAt: string) {
           appointmentId: id,
           shopName: shop.name,
           serviceName: appt.service_name as string,
-          startsAt,
+          startsAt, tz: shop.timezone,
           durationMinutes: appt.duration_minutes as number,
           stylistName: appt.stylist_name as string | null,
           streetAddress: shop.street_address,
@@ -249,7 +249,7 @@ export async function confirmAppointment(id: string) {
           appointmentId: id,
           shopName: shop.name,
           serviceName: appt.service_name as string,
-          startsAt: appt.starts_at as string,
+          startsAt: appt.starts_at as string, tz: shop.timezone,
           durationMinutes: appt.duration_minutes as number,
           stylistName: appt.stylist_name as string | null,
           streetAddress: shop.street_address,
@@ -295,13 +295,13 @@ export async function cancelAppointment(id: string) {
           await sendBookingDeclinedEmail(appt.client_email as string, {
             shopName: shop.name,
             serviceName: appt.service_name as string,
-            startsAt: appt.starts_at as string,
+            startsAt: appt.starts_at as string, tz: shop.timezone,
           });
         } else {
           await sendBookingCancelledEmail(appt.client_email as string, {
             shopName: shop.name,
             serviceName: appt.service_name as string,
-            startsAt: appt.starts_at as string,
+            startsAt: appt.starts_at as string, tz: shop.timezone,
             cancelledBy: "shop",
           });
         }
@@ -388,7 +388,7 @@ export async function markNoShow(id: string) {
         await sendNoShowEmail(appt.client_email as string, {
           shopName: shop.name,
           serviceName: appt.service_name as string,
-          startsAt: appt.starts_at as string,
+          startsAt: appt.starts_at as string, tz: shop.timezone,
         });
       } catch {
         // Non-fatal — the no-show mark already succeeded.

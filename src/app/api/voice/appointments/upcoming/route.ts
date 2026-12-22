@@ -23,7 +23,7 @@ export async function POST(req: Request) {
         appointment_id: a.id,
         service: a.service_name,
         staff_name: a.stylist_name ?? null,
-        spoken: spokenTime(a.starts_at as string),
+        spoken: spokenTime(a.starts_at as string, shop.timezone ?? undefined),
       })),
     });
   });

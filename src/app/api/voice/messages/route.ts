@@ -19,7 +19,7 @@ export async function POST(req: Request) {
       await alertOwner(admin, shop, `Urgent phone message${callerName ? ` from ${callerName}` : ""}`, [
         `${callerName ?? "A caller"}${phone ? ` (${phone})` : ""} called just now and marked it urgent.`,
         `"${message}"`,
-        `Taken ${spokenTime(new Date())}.`,
+        `Taken ${spokenTime(new Date(), shop.timezone ?? undefined)}.`,
       ]);
     }
     return ok({ message_id: data.id });

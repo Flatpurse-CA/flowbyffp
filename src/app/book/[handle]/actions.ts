@@ -6,6 +6,7 @@ import { normalizePhoneForStorage } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCustomerContext } from "@/lib/dashboard/customer";
 import { shopWallTimeToUTC } from "@/lib/dashboard/shopTime";
+import { shopTimezone } from "@/lib/scheduler";
 import { sendBookingConfirmationEmail, sendNewBookingAlertEmail } from "@/lib/resend";
 import { getRequestOrigin } from "@/lib/requestOrigin";
 import { stripe } from "@/lib/stripe";
@@ -27,6 +28,7 @@ export async function getAvailableSlots(input: {
   shopId: string; serviceId: string; staffId: string | "any"; date: string; // date: "YYYY-MM-DD"
 }): Promise<string[]> {
   const admin = createAdminClient();
+  const tz = await shopTimezone(input.shopId);
 
   const { data: service } = await admin
     .from("services")
@@ -49,8 +51,8 @@ export async function getAvailableSlots(input: {
   const hoursRow = fillBusinessHoursDefaults(hoursRows ?? []).find(r => r.weekday === weekday);
   if (!hoursRow || !hoursRow.open) return [];
 
-  let dayStart = shopWallTimeToUTC(input.date, String(hoursRow.start_time).slice(0, 5));
-  let dayEnd = shopWallTimeToUTC(input.date, String(hoursRow.end_time).slice(0, 5));
+  let dayStart = shopWallTimeToUTC(input.date, String(hoursRow.start_time).slice(0, 5), tz);
+  let dayEnd = shopWallTimeToUTC(input.date, String(hoursRow.end_time).slice(0, 5), tz);
 
   let staffIds: string[] = [];
   if (input.staffId === "any") {
@@ -74,8 +76,8 @@ export async function getAvailableSlots(input: {
 
     if (staffHoursRow) {
       if (!staffHoursRow.open) return [];
-      const staffStart = shopWallTimeToUTC(input.date, String(staffHoursRow.start_time).slice(0, 5));
-      const staffEnd = shopWallTimeToUTC(input.date, String(staffHoursRow.end_time).slice(0, 5));
+      const staffStart = shopWallTimeToUTC(input.date, String(staffHoursRow.start_time).slice(0, 5), tz);
+      const staffEnd = shopWallTimeToUTC(input.date, String(staffHoursRow.end_time).slice(0, 5), tz);
       dayStart = new Date(Math.max(dayStart.getTime(), staffStart.getTime()));
       dayEnd = new Date(Math.min(dayEnd.getTime(), staffEnd.getTime()));
       if (dayStart >= dayEnd) return [];
@@ -163,7 +165,7 @@ export async function createPublicBooking(input: {
 
   const admin = createAdminClient();
 
-  const { data: shop } = await admin.from("shops").select("id, owner_id, name, street_address, city, province, phone, trial_started_at, subscription_status, trial_override, trial_paused_at, client_referrals_enabled, client_referral_reward, paused_until, stripe_connected, mobile_enabled, service_fsas, travel_fee").eq("id", input.shopId).maybeSingle();
+  const { data: shop } = await admin.from("shops").select("id, owner_id, name, street_address, city, province, phone, trial_started_at, subscription_status, trial_override, trial_paused_at, client_referrals_enabled, client_referral_reward, paused_until, stripe_connected, mobile_enabled, service_fsas, travel_fee, timezone").eq("id", input.shopId).maybeSingle();
   if (!shop) return { error: "This shop couldn't be found" };
 
   const { status: shopAccessStatus } = computeAccessStatus(shop as { trial_started_at: string; subscription_status: string | null; trial_override: boolean; trial_paused_at: string | null });
@@ -270,7 +272,7 @@ export async function createPublicBooking(input: {
       manageUrl: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://flow.flatpurse.com"}/a/${manageToken}`,
       shopName: shop.name as string,
       serviceName: service.name as string,
-      startsAt: input.startsAt,
+      startsAt: input.startsAt, tz: shop.timezone as string | null,
       durationMinutes: service.duration_minutes as number,
       stylistName,
       streetAddress: shop.street_address as string | null,
@@ -289,7 +291,7 @@ export async function createPublicBooking(input: {
       await sendNewBookingAlertEmail(ownerRes.user.email, {
         clientName: ctx.fullName,
         serviceName: service.name as string,
-        startsAt: input.startsAt,
+        startsAt: input.startsAt, tz: shop.timezone as string | null,
         stylistName,
         dashboardUrl: `${origin}/dashboard/appointments`,
       });

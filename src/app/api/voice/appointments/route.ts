@@ -86,12 +86,12 @@ export async function POST(req: Request) {
 
     try {
       const to = await ownerEmail(admin, shop.owner_id);
-      if (to) await sendNewBookingAlertEmail(to, { clientName, serviceName: service.name as string, startsAt: hold.starts_at, stylistName: staffName, dashboardUrl: `${site()}/dashboard/appointments` });
+      if (to) await sendNewBookingAlertEmail(to, { clientName, serviceName: service.name as string, startsAt: hold.starts_at, tz: shop.timezone, stylistName: staffName, dashboardUrl: `${site()}/dashboard/appointments` });
     } catch { /* the booking already succeeded */ }
 
     return ok({
       appointment_id: id,
-      spoken: `${spokenTime(hold.starts_at)}${staffName ? ` with ${staffName}` : ""}`,
+      spoken: `${spokenTime(hold.starts_at, shop.timezone ?? undefined)}${staffName ? ` with ${staffName}` : ""}`,
       deposit_link_sent: false,
     });
   });

@@ -1,5 +1,7 @@
 "use server";
 
+import { getShopContext } from "@/lib/dashboard/shop";
+import { SHOP_TZ } from "@/lib/dashboard/shopTime";
 import { requireShop, getCurrentShopId } from "@/lib/dashboard/shop";
 import { deriveClients, type ClientAppointment } from "@/lib/dashboard/clients";
 import { computeRebookTrend, type MetricsAppointment } from "@/lib/dashboard/metrics";
@@ -85,7 +87,7 @@ export async function getDailyBriefData(): Promise<DailyBriefData> {
     .filter(a => a.status !== "completed" && new Date(a.starts_at) >= now)
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())[0];
   const nextAppointmentTime = upcoming
-    ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", minute: "2-digit" }).format(new Date(upcoming.starts_at))
+    ? new Intl.DateTimeFormat("en-US", { timeZone: (await getShopContext())?.timezone ?? SHOP_TZ, hour: "numeric", minute: "2-digit" }).format(new Date(upcoming.starts_at))
     : null;
 
   const clientAppts: ClientAppointment[] = appts.map(a => ({

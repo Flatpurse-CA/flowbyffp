@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import { tapToBook } from "./actions";
 
-const TZ = "America/Edmonton";
-const fmt = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+const fmt = (iso: string, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 const page: React.CSSProperties = { minHeight: "100vh", background: "#faf9fb", color: "#111", fontFamily: "system-ui, sans-serif", display: "flex", justifyContent: "center", padding: "40px 16px" };
 const box: React.CSSProperties = { width: "100%", maxWidth: 420, display: "flex", flexDirection: "column", gap: 12 };
@@ -13,6 +12,7 @@ const sub: React.CSSProperties = { color: "#555", fontSize: 14.5, margin: 0, lin
 
 /** Client-facing Send Times page: one tap books (FL-046/047). */
 export function TapTimes(p: {
+  tz: string;
   token: string; firstName: string; shopName: string; bookingUrl: string | null; serviceName: string; staffName: string | null;
   slots: string[]; initial: "open" | "mine" | "gone" | "expired"; bookedSlot: string | null;
 }) {
@@ -36,7 +36,7 @@ export function TapTimes(p: {
   const other = p.bookingUrl && (
     <a href={p.bookingUrl} style={{ ...big, background: "#fff", color: "rgb(109,40,217)", border: "2px solid rgb(109,40,217)", textAlign: "center", textDecoration: "none" }}>See all open times</a>
   );
-  const nextList = next.length > 0 && <p style={sub}>Next open: {next.map(fmt).join(" · ")}</p>;
+  const nextList = next.length > 0 && <p style={sub}>Next open: {next.map((s) => fmt(s, p.tz)).join(" · ")}</p>;
 
   return (
     <main style={page}>
@@ -45,7 +45,7 @@ export function TapTimes(p: {
         {state === "mine" && booked ? (
           <>
             <h1 style={{ fontSize: 24, margin: 0 }}>You&apos;re booked, {p.firstName}!</h1>
-            <p style={{ ...sub, color: "#111", fontSize: 17 }}>{p.serviceName}{p.staffName ? ` with ${p.staffName}` : ""}<br />{fmt(booked)}</p>
+            <p style={{ ...sub, color: "#111", fontSize: 17 }}>{p.serviceName}{p.staffName ? ` with ${p.staffName}` : ""}<br />{fmt(booked, p.tz)}</p>
             <p style={sub}>We&apos;ve texted you a confirmation. Need to change it? Reply to the text or contact {p.shopName}.</p>
           </>
         ) : state === "gone" ? (
@@ -76,7 +76,7 @@ export function TapTimes(p: {
             <p style={sub}>{p.serviceName}{p.staffName ? ` with ${p.staffName}` : ""}. Tap one to book.</p>
             {p.slots.map((s) => (
               <button key={s} type="button" disabled={pending} onClick={() => tap(s)} style={{ ...big, opacity: pending && tapped !== s ? 0.5 : 1 }}>
-                {pending && tapped === s ? "Booking..." : fmt(s)}
+                {pending && tapped === s ? "Booking..." : fmt(s, p.tz)}
               </button>
             ))}
           </>

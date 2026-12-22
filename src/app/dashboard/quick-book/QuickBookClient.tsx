@@ -1,15 +1,16 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { useState, useTransition } from "react";
 import { getBestTimes, quickBook, type BestTime, type DueClient } from "./actions";
 
-const TZ = "America/Edmonton";
-const fmt = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+const fmt = (iso: string, TZ: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 const card: React.CSSProperties = { display: "block", width: "100%", textAlign: "left", background: "var(--dsurface1)", border: "1px solid var(--dsurface3)", borderRadius: 12, padding: "12px 14px", color: "var(--dtext)", fontSize: 14, cursor: "pointer" };
 const tagStyle: React.CSSProperties = { background: "rgb(109,40,217)", color: "#fff", borderRadius: 999, padding: "2px 8px", fontSize: 11, fontWeight: 700, marginLeft: 8 };
 
 /** 3-tap staff booking (FL-045): due client -> usual service -> best time. */
 export function QuickBookClient({ due }: { due: DueClient[] }) {
+  const TZ = useShopTz();
   const [client, setClient] = useState<DueClient | null>(null);
   const [times, setTimes] = useState<BestTime[] | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export function QuickBookClient({ due }: { due: DueClient[] }) {
   const pick = (c: DueClient) => { setClient(c); setTimes(null); setMsg(null); start(async () => setTimes((await getBestTimes({ serviceName: c.serviceName, staffId: c.staffId, usual: c.usual })).times)); };
   const book = (t: string) => client && start(async () => {
     const r = await quickBook({ client, startsAt: t });
-    setMsg(r.error ?? `Booked ${client.name} for ${fmt(t)}.`);
+    setMsg(r.error ?? `Booked ${client.name} for ${fmt(t, TZ)}.`);
     if (!r.error) { setClient(null); setTimes(null); }
   });
 
@@ -36,7 +37,7 @@ export function QuickBookClient({ due }: { due: DueClient[] }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
               {times.map((t) => (
                 <button key={t.startsAt} type="button" disabled={pending} style={card} onClick={() => book(t.startsAt)}>
-                  {fmt(t.startsAt)}{t.tag && <span style={tagStyle}>{t.tag}</span>}
+                  {fmt(t.startsAt, TZ)}{t.tag && <span style={tagStyle}>{t.tag}</span>}
                 </button>
               ))}
             </div>

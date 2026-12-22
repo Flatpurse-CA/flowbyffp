@@ -30,7 +30,7 @@ export default async function IntakeViewPage({ searchParams }: { searchParams: P
           <p style={{ color: "var(--dtext)", fontSize: 14.5, margin: 0, whiteSpace: "pre-wrap" }}>{answers[f.id] || "-"}</p>
         </div>
       ))}
-      <p style={{ color: "var(--dw45)", fontSize: 12, margin: 0 }}>View log: {(views ?? []).map((v) => `${v.viewer_role} ${new Date(v.viewed_at as string).toLocaleString("en-CA", { timeZone: "America/Edmonton" })}`).join(" · ")}</p>
+      <p style={{ color: "var(--dw45)", fontSize: 12, margin: 0 }}>View log: {(views ?? []).map((v) => `${v.viewer_role} ${new Date(v.viewed_at as string).toLocaleString("en-CA", { timeZone: ctx.timezone })}`).join(" · ")}</p>
     </div>
   );
 }

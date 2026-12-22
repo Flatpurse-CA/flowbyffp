@@ -1,3 +1,4 @@
+import { SHOP_TZ } from "@/lib/dashboard/shopTime";
 import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -14,6 +15,8 @@ export type ShopContext = {
   graceEndsAt: Date;
   /** null means this owner never finished onboarding (never claimed a handle) — always null for staff. */
   handle: string | null;
+  /** The shop's IANA time zone (shops.timezone), e.g. America/Toronto. */
+  timezone: string;
 };
 
 // `auth.getUser()` is a real network round trip to Supabase's Auth server,
@@ -39,27 +42,27 @@ export const getShopContext = cache(async (): Promise<ShopContext | null> => {
 
   const { data: shop } = await supabase
     .from("shops")
-    .select("id, handle, trial_started_at, subscription_status, trial_override, trial_paused_at")
+    .select("id, handle, timezone, trial_started_at, subscription_status, trial_override, trial_paused_at")
     .eq("owner_id", user.id)
     .maybeSingle();
 
   if (shop) {
     const { status, trialEndsAt, graceEndsAt } = computeAccessStatus(shop as { trial_started_at: string; subscription_status: string | null; trial_override: boolean; trial_paused_at: string | null });
-    return { shopId: shop.id as string, role: "owner", staffId: null, staffName: null, accessStatus: status, trialEndsAt, graceEndsAt, handle: (shop.handle as string | null) ?? null };
+    return { shopId: shop.id as string, role: "owner", staffId: null, staffName: null, accessStatus: status, trialEndsAt, graceEndsAt, handle: (shop.handle as string | null) ?? null, timezone: (shop.timezone as string | null) ?? SHOP_TZ };
   }
 
   const { data: staff } = await supabase
     .from("staff")
-    .select("id, shop_id, full_name, shops(trial_started_at, subscription_status, trial_override, trial_paused_at)")
+    .select("id, shop_id, full_name, shops(timezone, trial_started_at, subscription_status, trial_override, trial_paused_at)")
     .eq("user_id", user.id)
     .maybeSingle();
 
   if (staff) {
-    const staffShop = staff.shops as unknown as { trial_started_at: string; subscription_status: string | null; trial_override: boolean; trial_paused_at: string | null } | null;
+    const staffShop = staff.shops as unknown as { timezone: string | null; trial_started_at: string; subscription_status: string | null; trial_override: boolean; trial_paused_at: string | null } | null;
     const { status, trialEndsAt, graceEndsAt } = staffShop
       ? computeAccessStatus(staffShop)
       : { status: "inactive" as const, trialEndsAt: new Date(0), graceEndsAt: new Date(0) };
-    return { shopId: staff.shop_id as string, role: "staff", staffId: staff.id as string, staffName: staff.full_name as string, accessStatus: status, trialEndsAt, graceEndsAt, handle: null };
+    return { shopId: staff.shop_id as string, role: "staff", staffId: staff.id as string, staffName: staff.full_name as string, accessStatus: status, trialEndsAt, graceEndsAt, handle: null, timezone: staffShop?.timezone ?? SHOP_TZ };
   }
 
   return null;

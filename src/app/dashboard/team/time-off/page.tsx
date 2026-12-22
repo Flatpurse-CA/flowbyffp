@@ -18,7 +18,7 @@ async function add(formData: FormData) {
   const fromT = String(formData.get("from_time") || "00:00"), toT = String(formData.get("to_time") || "23:59");
   await createAdminClient().from("time_off").insert({
     shop_id: ctx.shopId, staff_id: staffId,
-    starts_at: shopWallTimeToUTC(from, fromT).toISOString(), ends_at: shopWallTimeToUTC(to, toT).toISOString(),
+    starts_at: shopWallTimeToUTC(from, fromT, ctx.timezone).toISOString(), ends_at: shopWallTimeToUTC(to, toT, ctx.timezone).toISOString(),
     reason: String(formData.get("reason") ?? "").slice(0, 120) || null,
   });
   revalidatePath("/dashboard/team/time-off");
@@ -35,7 +35,7 @@ async function remove(formData: FormData) {
 }
 
 const field: React.CSSProperties = { background: "var(--dsurface1)", border: "1px solid var(--dsurface3)", borderRadius: 10, padding: "9px 11px", color: "var(--dtext)", fontSize: 14, fontFamily: "inherit" };
-const fmt = (iso: string) => new Date(iso).toLocaleString("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const fmt = (iso: string, tz: string) => new Date(iso).toLocaleString("en-CA", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** FL-087: time off and blocked time. Booking never offers these times. */
 export default async function TimeOffPage() {
@@ -73,7 +73,7 @@ export default async function TimeOffPage() {
       {visible.map((r) => (
         <form key={r.id as string} action={remove} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: "var(--dsurface1)", border: "1px solid var(--dsurface3)", borderRadius: 10, padding: "10px 12px" }}>
           <input type="hidden" name="id" value={r.id as string} />
-          <span style={{ color: "var(--dtext)", fontSize: 13.5 }}><strong>{name(r.staff_id as string | null)}</strong> · {fmt(r.starts_at as string)} to {fmt(r.ends_at as string)}{r.reason ? ` · ${r.reason}` : ""}</span>
+          <span style={{ color: "var(--dtext)", fontSize: 13.5 }}><strong>{name(r.staff_id as string | null)}</strong> · {fmt(r.starts_at as string, ctx.timezone)} to {fmt(r.ends_at as string, ctx.timezone)}{r.reason ? ` · ${r.reason}` : ""}</span>
           <button type="submit" style={{ ...field, cursor: "pointer", color: "rgb(220,38,38)", padding: "6px 10px" }}>Remove</button>
         </form>
       ))}

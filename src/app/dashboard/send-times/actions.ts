@@ -10,7 +10,6 @@ import { sendAutopilotEmail } from "@/lib/resend";
 import { toE164 } from "@/lib/phone";
 import { SITE_URL } from "@/lib/seo/facts";
 
-const TZ = "America/Edmonton";
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_RECIPIENTS = 20;
 
@@ -18,6 +17,7 @@ const MAX_RECIPIENTS = 20;
 export async function suggestSlots(input: { serviceId: string; staffId: string | "any"; limit?: number }): Promise<string[]> {
   const ctx = await getShopContext();
   if (!ctx) return [];
+  const TZ = ctx.timezone;
   const out: string[] = [];
   const soonest = Date.now() + 60 * 60 * 1000;
   for (let d = 0; d < 14 && out.length < (input.limit ?? 8); d++) {

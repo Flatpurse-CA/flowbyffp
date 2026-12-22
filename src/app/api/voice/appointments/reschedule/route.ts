@@ -42,10 +42,10 @@ export async function POST(req: Request) {
     await sendVoiceConfirmation(shop, { phone: appt.client_phone!, service: serviceName, startsAt: hold.starts_at, staffName, manageToken: appt.manage_token, changed: true });
     if (appt.client_email) {
       try {
-        await sendBookingRescheduledEmail(appt.client_email, { appointmentId: appt.id, shopName: shop.name, serviceName, startsAt: hold.starts_at, durationMinutes: hold.duration_minutes, stylistName: staffName, shopPhone: shop.phone });
+        await sendBookingRescheduledEmail(appt.client_email, { appointmentId: appt.id, shopName: shop.name, serviceName, startsAt: hold.starts_at, tz: shop.timezone, durationMinutes: hold.duration_minutes, stylistName: staffName, shopPhone: shop.phone });
       } catch { /* the move already succeeded */ }
     }
 
-    return ok({ spoken: `${spokenTime(hold.starts_at)}${staffName ? ` with ${staffName}` : ""}` });
+    return ok({ spoken: `${spokenTime(hold.starts_at, shop.timezone ?? undefined)}${staffName ? ` with ${staffName}` : ""}` });
   });
 }

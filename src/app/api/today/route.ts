@@ -1,3 +1,4 @@
+import { shopWallTimeToUTC } from "@/lib/dashboard/shopTime";
 import { NextResponse } from "next/server";
 import { getShopContext } from "@/lib/dashboard/shop";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const ctx = await getShopContext();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date());
-  const start = new Date(`${date}T00:00:00-07:00`).getTime() - 3_600_000;
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: ctx.timezone }).format(new Date());
+  const start = shopWallTimeToUTC(date, "00:00", ctx.timezone).getTime() - 3_600_000;
   let q = createAdminClient().from("appointments")
     .select("starts_at, client_name, client_phone, service_name, stylist_name, status")
     .eq("shop_id", ctx.shopId).neq("status", "cancelled")

@@ -24,7 +24,7 @@ export default async function IntakeListPage() {
         return (
           <Link key={r.id as string} href={`/dashboard/intake/view?id=${r.id}`} style={{ display: "block", background: "var(--dsurface1)", border: "1px solid var(--dsurface3)", borderRadius: 12, padding: "12px 14px", color: "var(--dtext)", textDecoration: "none" }}>
             <strong>{r.client_name as string}</strong>
-            <span style={{ display: "block", color: "var(--dw45)", fontSize: 12.5 }}>{a ? `${a.service_name} · ${new Date(a.starts_at).toLocaleDateString("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric" })}` : ""} · submitted {new Date(r.created_at as string).toLocaleDateString("en-CA", { timeZone: "America/Edmonton" })}</span>
+            <span style={{ display: "block", color: "var(--dw45)", fontSize: 12.5 }}>{a ? `${a.service_name} · ${new Date(a.starts_at).toLocaleDateString("en-CA", { timeZone: ctx.timezone, month: "short", day: "numeric" })}` : ""} · submitted {new Date(r.created_at as string).toLocaleDateString("en-CA", { timeZone: ctx.timezone })}</span>
           </Link>
         );
       })}

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function RoutePage() {
   const ctx = await getShopContext();
   if (!ctx) redirect("/dashboard");
-  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton" }).format(new Date());
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: ctx.timezone }).format(new Date());
   const start = new Date(`${date}T00:00:00-07:00`).getTime() - 3_600_000;
   let q = createAdminClient().from("appointments")
     .select("id, starts_at, client_name, service_name, location_address, eta_sent_at")

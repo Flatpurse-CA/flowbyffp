@@ -5,10 +5,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAvailableSlots } from "@/app/book/[handle]/actions";
 import { createAppointment } from "@/app/dashboard/appointments/actions";
 
-const TZ = "America/Edmonton";
 const DAY = 86_400_000;
 const keyOf = (e: string | null, p: string | null, n: string) => (e || p || n).toLowerCase().trim();
-const parts = (iso: string) => {
+const parts = (iso: string, TZ: string) => {
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", hour: "numeric", hour12: false }).formatToParts(new Date(iso));
   return { wd: f.find((x) => x.type === "weekday")?.value ?? "", hr: Number(f.find((x) => x.type === "hour")?.value ?? 0) };
 };
@@ -20,6 +19,7 @@ export type BestTime = { startsAt: string; tag: "Their usual time" | "Fills a ga
 export async function getDueClients(): Promise<DueClient[]> {
   const ctx = await getShopContext();
   if (!ctx) return [];
+  const TZ = ctx.timezone;
   const admin = createAdminClient();
   const since = new Date(Date.now() - 540 * DAY).toISOString();
   const { data } = await admin.from("appointments")
@@ -48,7 +48,7 @@ export async function getDueClients(): Promise<DueClient[]> {
     const gap = ts.length >= 2 ? (ts[ts.length - 1] - ts[0]) / (ts.length - 1) / DAY : 42;
     const since = (now - ts[ts.length - 1]) / DAY;
     if (since < gap) continue;
-    const p = m.visits.map(parts);
+    const p = m.visits.map((iso) => parts(iso, TZ));
     const wd = top(p.reduce((r, x) => ({ ...r, [x.wd]: (r[x.wd] ?? 0) + 1 }), {} as Record<string, number>));
     const hr = Math.round(p.reduce((s, x) => s + x.hr, 0) / p.length);
     out.push({ key, name: m.name, phone: m.phone, email: m.email, serviceName: top(m.services) ?? "", staffId: top(m.staff), daysOver: Math.round(since - gap), usual: wd ? { wd, hr } : null });
@@ -60,6 +60,7 @@ export async function getDueClients(): Promise<DueClient[]> {
 export async function getBestTimes(input: { serviceName: string; staffId: string | null; usual: { wd: string; hr: number } | null }): Promise<{ times: BestTime[]; serviceId: string | null }> {
   const ctx = await getShopContext();
   if (!ctx) return { times: [], serviceId: null };
+  const TZ = ctx.timezone;
   const admin = createAdminClient();
   const { data: svc } = await admin.from("services").select("id, duration_minutes").eq("shop_id", ctx.shopId).eq("name", input.serviceName).eq("active", true).maybeSingle();
   if (!svc) return { times: [], serviceId: null };
@@ -77,7 +78,7 @@ export async function getBestTimes(input: { serviceName: string; staffId: string
     for (const s of slots) {
       const t = new Date(s).getTime();
       if (t < Date.now() + 30 * 60000) continue;
-      const p = parts(s);
+      const p = parts(s, TZ);
       const usual = input.usual && p.wd === input.usual.wd && Math.abs(p.hr - input.usual.hr) <= 1;
       all.push({ startsAt: s, tag: usual ? "Their usual time" : edges.has(t) || edges.has(t + dur) ? "Fills a gap" : null });
     }

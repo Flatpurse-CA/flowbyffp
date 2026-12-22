@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { computeTax, describeRates } from "@/lib/tax";
 
 import { useMemo, useState } from "react";
@@ -474,6 +475,7 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
 }
 
 function Finance({ data }: { data: OperationsData }) {
+  const TZ = useShopTz();
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -503,7 +505,7 @@ function Finance({ data }: { data: OperationsData }) {
   const gstOwing = !hasProvince ? null : thisMonthAppts.reduce((s, a) => s + breakdownFor(a).lines.filter(l => federalLabels.has(l.label)).reduce((t, l) => t + l.amount, 0), 0);
   const rateLabel = describeRates(data.taxSettings);
 
-  const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric" }).format(new Date(iso));
+  const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, month: "short", day: "numeric" }).format(new Date(iso));
 
   const exportItemised = () => downloadCsv(
     `itemised-transactions-${now.toISOString().slice(0, 10)}.csv`,

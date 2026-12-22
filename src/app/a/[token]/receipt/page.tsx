@@ -18,13 +18,13 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
     .eq("manage_token", token).maybeSingle();
   if (!a || a.paid_amount == null) notFound();
   const [{ data: shop }, { data: staff }] = await Promise.all([
-    admin.from("shops").select("name, street_address, city, province, phone, tax_number").eq("id", a.shop_id).maybeSingle(),
+    admin.from("shops").select("name, street_address, city, province, phone, tax_number, timezone").eq("id", a.shop_id).maybeSingle(),
     a.staff_id ? admin.from("staff").select("full_name, registration_number, registration_body").eq("id", a.staff_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const tip = Number(a.tip_amount ?? 0);
   const tax = Number(a.tax_amount ?? 0);
   const lines = (a.tax_breakdown as { lines?: { label: string; amount: number }[] } | null)?.lines ?? [];
-  const date = new Date((a.completed_at as string | null) ?? (a.starts_at as string)).toLocaleDateString("en-CA", { timeZone: "America/Edmonton", year: "numeric", month: "long", day: "numeric" });
+  const date = new Date((a.completed_at as string | null) ?? (a.starts_at as string)).toLocaleDateString("en-CA", { timeZone: (shop?.timezone as string | null) ?? "America/Edmonton", year: "numeric", month: "long", day: "numeric" });
 
   return (
     <main style={{ minHeight: "100vh", background: "#fff", color: "#111", fontFamily: "system-ui, sans-serif", padding: "32px 16px", display: "flex", justifyContent: "center" }}>

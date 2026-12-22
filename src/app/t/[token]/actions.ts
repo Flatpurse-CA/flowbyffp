@@ -5,9 +5,9 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { getAvailableSlots } from "@/app/book/[handle]/actions";
 import { sendSms, twilioConfigured } from "@/lib/twilio";
 
-const TZ = "America/Edmonton";
+import { SHOP_TZ } from "@/lib/dashboard/shopTime";
 const DAY = 24 * 60 * 60 * 1000;
-const fmt = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+const fmt = (iso: string, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 export type TapResult = { status: "booked" | "taken" | "expired" | "invalid" | "error"; startsAt?: string; mine?: boolean; nextTimes?: string[] };
 
@@ -19,8 +19,9 @@ export async function nextOpenTimes(token: string): Promise<string[]> {
   const { data: offer } = await admin.from("time_offers").select("shop_id, service_id, staff_id").eq("id", link.offer_id).maybeSingle();
   if (!offer) return [];
   const out: string[] = [];
+  const tz = (await admin.from("shops").select("timezone").eq("id", offer.shop_id).maybeSingle()).data?.timezone ?? SHOP_TZ;
   for (let d = 0; d < 10 && out.length < 3; d++) {
-    const date = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(Date.now() + d * DAY));
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() + d * DAY));
     const slots = await getAvailableSlots({ shopId: offer.shop_id as string, serviceId: offer.service_id as string, staffId: (offer.staff_id as string | null) ?? "any", date });
     out.push(...slots.filter((s) => new Date(s).getTime() > Date.now() + 60 * 60 * 1000).slice(0, 1));
   }
@@ -38,9 +39,10 @@ export async function tapToBook(token: string, slot: string): Promise<TapResult>
 
   if (r.status === "booked" && r.mine && r.starts_at) {
     const { data: link } = await admin.from("time_offer_links").select("client_phone, offer_id").eq("token", token).maybeSingle();
-    const { data: offer } = link ? await admin.from("time_offers").select("shops(name)").eq("id", link.offer_id).maybeSingle() : { data: null };
+    const { data: offer } = link ? await admin.from("time_offers").select("shops(name, timezone)").eq("id", link.offer_id).maybeSingle() : { data: null };
     const shopName = (offer?.shops as { name?: string } | null)?.name ?? "the salon";
-    if (link?.client_phone && twilioConfigured()) await sendSms(link.client_phone as string, `You're booked at ${shopName} for ${fmt(r.starts_at)}. See you then!`);
+    const tz = (offer?.shops as { timezone?: string | null } | null)?.timezone ?? SHOP_TZ;
+    if (link?.client_phone && twilioConfigured()) await sendSms(link.client_phone as string, `You're booked at ${shopName} for ${fmt(r.starts_at, tz)}. See you then!`);
   }
   const nextTimes = r.status === "taken" || (r.status === "booked" && !r.mine) ? await nextOpenTimes(token) : undefined;
   return { status: r.status, startsAt: r.starts_at, mine: r.mine, nextTimes };

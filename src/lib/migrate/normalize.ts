@@ -217,7 +217,7 @@ export const UNDO_DAYS = 7;
 
 export type Rejected = { row: string[]; reason: string };
 
-export function normalizeRows(kind: ImportKind, rows: string[][], map: ColumnMap): { ok: NormalizedRow[]; skipped: number; rejected: Rejected[] } {
+export function normalizeRows(kind: ImportKind, rows: string[][], map: ColumnMap, tz?: string): { ok: NormalizedRow[]; skipped: number; rejected: Rejected[] } {
   const get = (r: string[], key: string) => (map[key] >= 0 ? clean(r[map[key]]) : "");
   const dateCol = kind === "appointments" ? (map.datetime >= 0 ? "datetime" : "date") : kind === "clients" ? "lastVisit" : "";
   const dayFirst = dateCol ? detectDayFirst(rows.slice(0, 200).map(r => get(r, dateCol))) : false;
@@ -235,7 +235,7 @@ export function normalizeRows(kind: ImportKind, rows: string[][], map: ColumnMap
       if (!email && !phone) { skip(r, name ? "No phone or email" : "Empty row"); continue; }
       // Date only: pin it to midday shop time so it shows on the same day anywhere.
       const lastLocal = parseDateTime(get(r, "lastVisit"), undefined, dayFirst);
-      const lastVisit = lastLocal ? shopWallTimeToUTC(isoDate(lastLocal)!, "12:00") : null;
+      const lastVisit = lastLocal ? shopWallTimeToUTC(isoDate(lastLocal)!, "12:00", tz) : null;
       ok.push({
         name: name || email || phone!, email, phone,
         birthday: isoDate(parseDateTime(get(r, "birthday"), undefined, dayFirst)),
@@ -257,10 +257,10 @@ export function normalizeRows(kind: ImportKind, rows: string[][], map: ColumnMap
       ok.push({ name, email: get(r, "email").toLowerCase() || null, role: get(r, "role") || null });
     } else {
       // Exports carry wall-clock times with no zone. Read them as shop time
-      // (how the calendar shows bookings), not the uploader's computer time,
+      // (shops.timezone, how the calendar shows bookings), not the uploader's computer time,
       // so an import done from another timezone lands at the right hour.
       const local = parseDateTime(get(r, dateCol), get(r, "time"), dayFirst);
-      const startsAt = local ? shopWallTimeToUTC(isoDate(local)!, `${local.getHours()}:${local.getMinutes()}`) : null;
+      const startsAt = local ? shopWallTimeToUTC(isoDate(local)!, `${local.getHours()}:${local.getMinutes()}`, tz) : null;
       const clientName = joinName(get(r, "clientName"), get(r, "clientFirst"), get(r, "clientLast"));
       const clientEmail = get(r, "clientEmail").toLowerCase() || null;
       if (!startsAt || (!clientName && !clientEmail)) { skip(r, !startsAt ? "Date or time not readable" : "No client name or email"); continue; }

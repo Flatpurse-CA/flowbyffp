@@ -1,4 +1,5 @@
 import { canRefund } from "@/lib/auth/permissions";
+import { SHOP_TZ } from "@/lib/dashboard/shopTime";
 import { redirect } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { listPayments } from "./actions";
@@ -51,7 +52,7 @@ export default async function PaymentsPage() {
   const outstandingDeposits = payments.filter(p => p.status === "deposit").length;
 
   const fmtDate = (iso: string) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric" }).format(new Date(iso));
+    new Intl.DateTimeFormat("en-CA", { timeZone: ctx?.timezone ?? SHOP_TZ, month: "short", day: "numeric" }).format(new Date(iso));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>

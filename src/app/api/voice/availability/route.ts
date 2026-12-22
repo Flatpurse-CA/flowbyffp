@@ -1,3 +1,4 @@
+import { VOICE_TZ } from "@/lib/voice/core";
 import { fail, fuzzyPick, ok, str, voiceRoute } from "@/lib/voice/core";
 import { findAndHoldSlots, type StaffRow } from "@/lib/voice/slots";
 
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
       dateTo: DATE.test(str(body.date_to, 10)) ? str(body.date_to, 10) : null,
       timeOfDay: ["morning", "afternoon", "evening"].includes(tod) ? tod : null,
       conversationId,
+      tz: shop.timezone ?? VOICE_TZ,
     });
 
     return ok({

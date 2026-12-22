@@ -19,8 +19,8 @@ const STATUS_LABEL: Record<AppointmentStatus, { label: string; color: string; bg
   no_show:   { label: "No-show",   color: "white", bg: "rgb(180,83,9)" },
 };
 
-function fmtDate(iso: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+function fmtDate(iso: string, tz?: string | null) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz || "America/Edmonton", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }
 
 function fmtPrice(n: number) {
@@ -92,7 +92,7 @@ export function AccountClient({ customerName, bookings, dateOfBirth, cards }: { 
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ color: "var(--cust-text)", fontSize: 14, fontWeight: 700, margin: "0 0 2px" }}>{b.service_name}</p>
           <p style={{ color: "var(--cust-text-sub)", fontSize: 12.5, margin: 0, display: "flex", alignItems: "center", gap: 5 }}>
-            <Clock size={11} /> {fmtDate(b.starts_at)}{b.stylist_name ? ` · ${b.stylist_name}` : ""}
+            <Clock size={11} /> {fmtDate(b.starts_at, b.shops?.timezone)}{b.stylist_name ? ` · ${b.stylist_name}` : ""}
           </p>
         </div>
         <div style={{ textAlign: "right", flexShrink: 0 }}>

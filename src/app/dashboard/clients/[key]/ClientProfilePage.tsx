@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -54,8 +55,8 @@ function fmtPrice(n: number) {
   return Number.isInteger(n) ? `C$${n.toLocaleString()}` : `C$${n.toFixed(2)}`;
 }
 
-function fmtDate(iso: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
+function fmtDate(iso: string, TZ: string) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
 }
 
 function fmtDaysAgo(days: number | null) {
@@ -72,6 +73,7 @@ type ProfileTab = typeof PROFILE_TABS[number];
 export function ClientProfilePage({ client, appointments, engaged }: {
   client: DerivedClient; appointments: AppointmentRow[]; engaged: boolean;
 }) {
+  const TZ = useShopTz();
   const [tab, setTab] = useState<ProfileTab>("Overview");
   const now = new Date();
 
@@ -205,7 +207,7 @@ export function ClientProfilePage({ client, appointments, engaged }: {
                 <CalendarDays size={16} color="white" style={{ flexShrink: 0 }} />
                 <div style={{ minWidth: 0 }}>
                   <p style={{ color: "rgba(255,255,255,0.68)", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 2px" }}>Next appointment</p>
-                  <p style={{ color: "white", fontSize: 13.5, fontWeight: 700, margin: 0 }}>{fmtDate(upcoming.starts_at)} · {upcoming.service_name}</p>
+                  <p style={{ color: "white", fontSize: 13.5, fontWeight: 700, margin: 0 }}>{fmtDate(upcoming.starts_at, TZ)} · {upcoming.service_name}</p>
                 </div>
               </div>
               <ChevronRight size={14} color="rgba(255,255,255,0.7)" style={{ flexShrink: 0 }} />
@@ -287,7 +289,7 @@ export function ClientProfilePage({ client, appointments, engaged }: {
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ color: "var(--dtext)", fontSize: 13, fontWeight: 700, margin: "0 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.service_name}</p>
-                      <p style={{ color: "var(--dw32)", fontSize: 11.5, margin: 0 }}>{fmtDate(v.starts_at)}{v.stylist_name ? ` · ${v.stylist_name}` : ""}</p>
+                      <p style={{ color: "var(--dw32)", fontSize: 11.5, margin: 0 }}>{fmtDate(v.starts_at, TZ)}{v.stylist_name ? ` · ${v.stylist_name}` : ""}</p>
                     </div>
                     <div style={{ textAlign: "right", flexShrink: 0 }}>
                       <p style={{ color: "var(--dgreen-text)", fontSize: 13, fontWeight: 700, margin: "0 0 2px" }}>{fmtPrice(Number(v.price))}</p>

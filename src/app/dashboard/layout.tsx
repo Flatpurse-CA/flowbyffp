@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthUser, getShopContext } from "@/lib/dashboard/shop";
+import { ShopTzProvider } from "@/lib/dashboard/ShopTz";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getUnreadCount } from "./messages/actions";
 import { DashboardShell } from "./DashboardShell";
@@ -110,8 +111,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <DashboardShell user={user} role={ctx.role} staffName={ctx.staffName} unreadCount={unreadCount} accessStatus={ctx.accessStatus} initialDark={(await cookies()).get("portal-theme")?.value !== "light"}>
       {planState && (planState.cancel_at || planState.paused_until) && <PlanStatusBanner cancelAt={planState.cancel_at} pausedUntil={planState.paused_until} deletionAt={planState.deletion_scheduled_at} />}
       {trialNotice && <TrialEndNotice notice={trialNotice} />}
-      <TodayCache />
-      {children}
+      <ShopTzProvider tz={ctx.timezone}>
+        <TodayCache />
+        {children}
+      </ShopTzProvider>
     </DashboardShell>
   );
 }

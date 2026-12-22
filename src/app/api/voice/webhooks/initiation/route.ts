@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   if (!line) return reply({ ...NOT_SET_UP, caller_phone: caller });
 
   const { data: shop } = await admin.from("shops")
-    .select("id, name, business_type, city, voice_enabled, voice_transfer_number, voice_transfer_enabled, plan, trial_started_at, subscription_status, trial_override, trial_paused_at")
+    .select("id, name, business_type, city, timezone, voice_enabled, voice_transfer_number, voice_transfer_enabled, plan, trial_started_at, subscription_status, trial_override, trial_paused_at")
     .eq("id", line.shop_id).maybeSingle();
   if (!shop || !shop.voice_enabled || !planAllows(effectivePlan(shop as Parameters<typeof effectivePlan>[0]), "voice")) {
     return reply({ ...NOT_SET_UP, caller_phone: caller });
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     business_name: (shop.name as string) ?? "",
     business_type: String(shop.business_type ?? "").toLowerCase(),
     business_city: (shop.city as string) ?? "",
-    business_timezone: VOICE_TZ,
+    business_timezone: (shop.timezone as string | null) ?? VOICE_TZ,
     transfer_number: transfer,
     transfer_enabled: Boolean(shop.voice_transfer_enabled && transfer),
     caller_phone: caller,

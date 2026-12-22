@@ -1,11 +1,11 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { useMemo, useState, useTransition } from "react";
 import { sendTimes, suggestSlots } from "./actions";
 
 type Client = { id: string; name: string; phone: string | null; email: string | null };
-const TZ = "America/Edmonton";
-const fmt = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+const fmt = (iso: string, TZ: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 const label: React.CSSProperties = { color: "var(--dw45)", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, margin: "0 0 6px" };
 const field: React.CSSProperties = { width: "100%", boxSizing: "border-box", background: "var(--dsurface1)", border: "1px solid var(--dsurface3)", borderRadius: 10, padding: "10px 12px", color: "var(--dtext)", fontSize: 14, fontFamily: "inherit" };
@@ -16,6 +16,7 @@ export function SendTimesClient(props: {
   clients: Client[]; services: { id: string; name: string }[]; staff: { id: string; full_name: string }[];
   shopName: string; defaultStaffId: string | null; preselectClientId: string | null;
 }) {
+  const TZ = useShopTz();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Client[]>(() => props.clients.filter((c) => c.id === props.preselectClientId));
   const [serviceId, setServiceId] = useState(props.services[0]?.id ?? "");
@@ -34,7 +35,7 @@ export function SendTimesClient(props: {
   }, [query, picked, props.clients]);
 
   const template = (slots: string[]) =>
-    `Hey {first_name}, here are my next openings with ${staffFirst}: ${slots.map(fmt).join(" · ")}. Tap one to book: {link} - ${props.shopName}`;
+    `Hey {first_name}, here are my next openings with ${staffFirst}: ${slots.map((s) => fmt(s, TZ)).join(" · ")}. Tap one to book: {link} - ${props.shopName}`;
 
   const findTimes = () => start(async () => {
     const s = await suggestSlots({ serviceId, staffId });
@@ -109,7 +110,7 @@ export function SendTimesClient(props: {
           <section>
             <p style={label}>Times ({chosen.length}/5)</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {options.map((s) => <button key={s} type="button" aria-pressed={chosen.includes(s)} onClick={() => toggleSlot(s)} style={chip(chosen.includes(s))}>{fmt(s)}</button>)}
+              {options.map((s) => <button key={s} type="button" aria-pressed={chosen.includes(s)} onClick={() => toggleSlot(s)} style={chip(chosen.includes(s))}>{fmt(s, TZ)}</button>)}
             </div>
           </section>
           <section>

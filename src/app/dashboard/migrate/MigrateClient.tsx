@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,6 +43,7 @@ function platformName(id: string) {
 }
 
 export function MigrateClient({ imports }: { imports: ImportSummary[] }) {
+  const TZ = useShopTz();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,8 +58,8 @@ export function MigrateClient({ imports }: { imports: ImportSummary[] }) {
   const [undoing, setUndoing] = useState<string | null>(null);
 
   const normalized = useMemo(
-    () => files.map(f => ({ file: f, ...normalizeRows(f.kind, f.rows, f.map) })),
-    [files],
+    () => files.map(f => ({ file: f, ...normalizeRows(f.kind, f.rows, f.map, TZ) })),
+    [files, TZ],
   );
   const totalRecords = normalized.reduce((s, n) => s + n.ok.length, 0);
   const selected = PLATFORMS.find(p => p.id === platform);

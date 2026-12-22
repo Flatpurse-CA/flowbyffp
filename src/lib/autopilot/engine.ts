@@ -15,7 +15,7 @@ import { createOffer } from "@/lib/autopilot/offers";
 
 type FlowKey = "noshow" | "filler" | "winback" | "reminders" | "birthday";
 
-const TZ = "America/Edmonton";
+const TZ = "America/Edmonton"; // fallback only; each shop runs on shops.timezone
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const QUIET_START = 8;   // no messages before 8am shop time
@@ -36,6 +36,7 @@ type Appt = ClientAppointment & {
 };
 
 type Shop = {
+  timezone: string | null;
   id: string; name: string; handle: string | null;
   trial_started_at: string; subscription_status: string | null; trial_override: boolean; trial_paused_at: string | null;
   noshow_recovery_enabled: boolean; filler_enabled: boolean; winback_enabled: boolean;
@@ -56,33 +57,33 @@ export function smsText(shopName: string, text: string, bookingUrl: string, comm
   return commercial ? `${text} ${bookingUrl}\n${shopName} via Flow. Reply STOP to opt out.` : `${text} ${bookingUrl}`;
 }
 
-function localHour(now: Date) {
-  return Number(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hour12: false }).format(now)) % 24;
+function localHour(now: Date, tz: string) {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hour12: false }).format(now)) % 24;
 }
-function localMonthDay(d: Date) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, month: "2-digit", day: "2-digit" }).format(d);
+function localMonthDay(d: Date, tz: string) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, month: "2-digit", day: "2-digit" }).format(d);
 }
-function fmtWhen(iso: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+function fmtWhen(iso: string, tz: string) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }
 
 export async function runAutopilot(now = new Date(), opts: { ignoreQuietHours?: boolean } = {}): Promise<AutopilotRunResult> {
   const result: AutopilotRunResult = { shops: 0, sent: 0, failed: 0, skipped: [] };
-  const hour = localHour(now);
-  if (!opts.ignoreQuietHours && (hour < QUIET_START || hour >= QUIET_END)) {
-    result.skipped.push(`quiet hours (${hour}:00 shop time)`);
-    return result;
-  }
-
   const admin = createAdminClient();
   const { data: shops, error } = await admin
     .from("shops")
-    .select("id, name, handle, trial_started_at, subscription_status, trial_override, trial_paused_at, noshow_recovery_enabled, filler_enabled, winback_enabled, reminders_enabled, birthday_enabled, created_at, autopilot_approval_until, paused_until, winback_offer_pct, birthday_offer_pct");
+    .select("id, name, handle, trial_started_at, subscription_status, trial_override, trial_paused_at, noshow_recovery_enabled, filler_enabled, winback_enabled, reminders_enabled, birthday_enabled, created_at, autopilot_approval_until, paused_until, winback_offer_pct, birthday_offer_pct, timezone");
   if (error) throw new Error(error.message);
 
   for (const shop of (shops ?? []) as Shop[]) {
     const anyOn = shop.noshow_recovery_enabled || shop.filler_enabled || shop.winback_enabled || shop.reminders_enabled || shop.birthday_enabled;
     if (!anyOn) continue;
+    // Quiet hours are per shop, in the shop's own time zone.
+    const hour = localHour(now, shop.timezone ?? TZ);
+    if (!opts.ignoreQuietHours && (hour < QUIET_START || hour >= QUIET_END)) {
+      result.skipped.push(`${shop.id}: quiet hours (${hour}:00 shop time)`);
+      continue;
+    }
     const { status } = computeAccessStatus(shop);
     if (status !== "active" && status !== "trialing") continue;
     if (!(await shopHasFeature(shop.id, "autopilot"))) continue;
@@ -275,7 +276,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
       for (const c of candidates) {
         await send("filler", `slot:${a.id}:${c.key}`, c, {
           subject: `A spot just opened at ${shop.name}`,
-          text: `Hi ${firstName(c.name)}, a ${a.service_name} spot just opened at ${shop.name} for ${fmtWhen(a.starts_at)}. First to book gets it:`,
+          text: `Hi ${firstName(c.name)}, a ${a.service_name} spot just opened at ${shop.name} for ${fmtWhen(a.starts_at, shop.timezone ?? TZ)}. First to book gets it:`,
           cta: "Grab this spot",
         }, a.id);
       }
@@ -317,7 +318,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
   // 5. Birthday: on the client's birthday (from the client list, e.g. imported).
   if (shop.birthday_enabled) {
     const bdays = (clientRows ?? []).filter(c => c.date_of_birth);
-    const today = localMonthDay(new Date(now.getTime() + 7 * DAY)); // spec: 7 days before
+    const today = localMonthDay(new Date(now.getTime() + 7 * DAY), shop.timezone ?? TZ); // spec: 7 days before
     const bdayPct = Number(shop.birthday_offer_pct) || 0;
     const year = now.getUTCFullYear();
     for (const b of bdays ?? []) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import { useState, useTransition } from "react";
 import { Check, Copy, KeyRound, Phone } from "lucide-react";
 import { resolveVoiceMessage, rotateVoiceKey, saveVoiceSettings } from "./actions";
@@ -15,7 +16,7 @@ const ghost: React.CSSProperties = { ...btn, background: "transparent", color: "
 export type VoiceMessage = { id: string; caller_name: string | null; phone: string | null; message: string; urgency: string; created_at: string };
 export type VoiceCall = { id: string; caller_phone: string | null; summary: string | null; outcome: string | null; duration_seconds: number | null; created_at: string };
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (iso: string, TZ: string) => new Date(iso).toLocaleString("en-CA", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function VoiceClient(props: {
   shopId: string;
@@ -27,6 +28,7 @@ export function VoiceClient(props: {
   messages: VoiceMessage[];
   calls: VoiceCall[];
 }) {
+  const TZ = useShopTz();
   const [saving, startSave] = useTransition();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +134,7 @@ export function VoiceClient(props: {
                   {m.urgency === "high" && <span style={{ marginLeft: 8, background: "rgb(220,38,38)", color: "#fff", fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "2px 6px" }}>URGENT</span>}
                 </p>
                 <p style={{ color: "var(--dtext)", fontSize: 14, margin: "4px 0" }}>{m.message}</p>
-                <p style={{ ...sub, fontSize: 12 }}>{when(m.created_at)}</p>
+                <p style={{ ...sub, fontSize: 12 }}>{when(m.created_at, TZ)}</p>
               </div>
               <button type="button" style={ghost} onClick={() => resolveVoiceMessage(m.id)}>Done</button>
             </div>
@@ -148,7 +150,7 @@ export function VoiceClient(props: {
           props.calls.map((c) => (
             <div key={c.id} style={{ borderTop: "1px solid var(--dsurface3)", paddingTop: 12 }}>
               <p style={{ color: "var(--dtext)", fontSize: 14, fontWeight: 700, margin: 0 }}>
-                {c.caller_phone ?? "Unknown number"} · {when(c.created_at)}{c.duration_seconds ? ` · ${Math.max(1, Math.round(c.duration_seconds / 60))} min` : ""}
+                {c.caller_phone ?? "Unknown number"} · {when(c.created_at, TZ)}{c.duration_seconds ? ` · ${Math.max(1, Math.round(c.duration_seconds / 60))} min` : ""}
               </p>
               {c.summary && <p style={{ color: "var(--dtext)", fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>{c.summary}</p>}
             </div>

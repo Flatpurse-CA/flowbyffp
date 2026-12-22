@@ -1,4 +1,6 @@
 import { Star } from "lucide-react";
+import { getShopContext } from "@/lib/dashboard/shop";
+import { SHOP_TZ } from "@/lib/dashboard/shopTime";
 import { getCurrentShopId } from "@/lib/dashboard/shop";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,6 +26,7 @@ function Stars({ rating, size = 13 }: { rating: number; size?: number }) {
 
 export default async function ReviewsPage() {
   const shopId = await getCurrentShopId();
+  const tz = (await getShopContext())?.timezone ?? SHOP_TZ;
   const supabase = await createClient();
 
   const { data: reviewsRaw } = shopId
@@ -50,7 +53,7 @@ export default async function ReviewsPage() {
   const distribution = [5, 4, 3, 2, 1].map(n => ({ stars: n, count: reviews.filter(r => r.rating === n).length }));
 
   const fmtDate = (iso: string) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
+    new Intl.DateTimeFormat("en-CA", { timeZone: tz, month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
 
   return (
     <div style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 22 }}>

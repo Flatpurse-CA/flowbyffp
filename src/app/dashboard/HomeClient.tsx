@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopTz } from "@/lib/dashboard/ShopTz";
 import type { SetupItem } from "@/lib/dashboard/setupChecklist";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
@@ -71,8 +72,8 @@ function colorFor(name: string) {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
-function fmtTime(iso: string) {
-  return new Intl.DateTimeFormat("en-US", { timeZone: "America/Edmonton", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+function fmtTime(iso: string, TZ: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }
 
 // Solid pills in both themes; grey is the quiet one for states that need no attention.
@@ -181,10 +182,11 @@ function ScheduleCard({ title, schedule, emptyText, showNew = false }: {
 }
 
 function ScheduleRow({ row, isUpNext }: { row: AppointmentRow; isUpNext: boolean }) {
+  const TZ = useShopTz();
   const s = isUpNext ? UP_NEXT : STATUS[row.status];
   return (
     <div className="fd-sched-row">
-      <span className="fd-sched-time">{fmtTime(row.starts_at)}</span>
+      <span className="fd-sched-time">{fmtTime(row.starts_at, TZ)}</span>
       <span className="fd-sched-avatar" style={{ background: colorFor(row.client_name) }} aria-hidden="true">
         {initialsFor(row.client_name)}
       </span>
