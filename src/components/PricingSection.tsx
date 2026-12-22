@@ -87,9 +87,9 @@ const FINE_CARDS = [
   { t: "0% commission", d: "Flow never takes a commission on a new client." },
 ];
 const FEES = [
-  { k: "Tapped in person", v: "2.7% + 20¢" },
-  { k: "Interac debit", v: "30¢ flat" },
-  { k: "Online", v: "2.9% + 30¢" },
+  { k: "Interac debit, tapped", v: "30¢ flat" },
+  { k: "Credit card, tapped", v: "2.7% + 20¢" },
+  { k: "Card online", v: "2.9% + 30¢" },
 ];
 
 export default function PricingSection({ finePrint = "text" }: { finePrint?: "text" | "cards" } = {}) {
@@ -324,7 +324,7 @@ export default function PricingSection({ finePrint = "text" }: { finePrint?: "te
               ))}
             </div>
             <div className="ps-fees">
-              <p className="ps-fees-label">Card processing<span>Stripe&apos;s standard rates, paid by your shop to Stripe, the same on every plan</span></p>
+              <p className="ps-fees-label">Card processing<span>Stripe&apos;s standard rates for Canadian cards, the same on every plan, paid to Stripe. Cards issued outside Canada cost more.</span></p>
               <dl className="ps-fees-list">
                 {FEES.map(f => (
                   <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>
@@ -338,16 +338,18 @@ export default function PricingSection({ finePrint = "text" }: { finePrint?: "te
               .ps-fine-t { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #fff; }
               .ps-fine-d { margin: 0; font-size: 13.5px; line-height: 1.6; color: #a59cb8; }
               .ps-fees { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 24px; background: #16121d; border: 1px solid #2b2438; border-radius: 16px; padding: 18px 22px; }
-              .ps-fees-label { margin: 0; font-size: 15px; font-weight: 700; color: #fff; }
+              .ps-fees-label { margin: 0; flex: 1 1 auto; font-size: 15px; font-weight: 700; color: #fff; }
               .ps-fees-label span { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 400; color: #a59cb8; }
-              .ps-fees-list { margin: 0; display: flex; gap: 10px; flex-wrap: wrap; }
-              .ps-fees-list div { background: #221b2e; border-radius: 12px; padding: 10px 16px; min-width: 128px; }
+              .ps-fees-list { margin: 0; flex: none; display: flex; gap: 10px; flex-wrap: nowrap; }
+              .ps-fees-list div { background: #221b2e; border-radius: 12px; padding: 10px 16px; white-space: nowrap; }
               .ps-fees-list dt { font-size: 11.5px; color: #a59cb8; margin: 0 0 3px; }
               .ps-fees-list dd { margin: 0; font-size: 16px; font-weight: 700; color: #fff; letter-spacing: -0.01em; }
               @media (max-width: 900px) {
                 .ps-fine-cards { grid-template-columns: 1fr; }
                 .ps-fees { flex-direction: column; align-items: flex-start; }
-                .ps-fees-list div { flex: 1; min-width: 0; }
+                .ps-fees-list { width: 100%; flex-direction: column; gap: 8px; }
+                .ps-fees-list div { display: flex; justify-content: space-between; align-items: center; }
+                .ps-fees-list dt { margin: 0; font-size: 13px; }
               }
             `}</style>
           </div>
@@ -365,6 +367,7 @@ export default function PricingSection({ finePrint = "text" }: { finePrint?: "te
           Every plan starts with a free 14-day trial of Pro+. Card required to start. Cancel before day 14 and you pay nothing. Card payments are Stripe&apos;s standard rates, paid by your shop to Stripe and the same on every plan: 2.7% + 20¢ tapped, 30¢ flat for Interac, 2.9% + 30¢ online. Flow never takes a commission on a new client.
         </p>
         </>)}
+        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
         <Link href="/signup" style={{
           display: "inline-flex", alignItems: "center", gap: 8,
           background: BRAND_PURPLE,
@@ -380,6 +383,20 @@ export default function PricingSection({ finePrint = "text" }: { finePrint?: "te
         >
           Start your free trial
         </Link>
+        <Link href="/pricing" style={{
+          display: "inline-flex", alignItems: "center", gap: 8,
+          background: "transparent", color: "#fff",
+          border: "1px solid rgba(255,255,255,0.28)",
+          fontSize: 15, fontWeight: 700, letterSpacing: "-0.02em",
+          padding: "14px 30px", borderRadius: 12, textDecoration: "none",
+          transition: "border-color 0.15s",
+        }}
+          onMouseEnter={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.6)")}
+          onMouseLeave={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.28)")}
+        >
+          See full pricing
+        </Link>
+        </div>
       </div>
 
       <style>{`
