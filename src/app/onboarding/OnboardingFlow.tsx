@@ -302,7 +302,33 @@ export function OnboardingFlow({
   const link = `${siteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}/book/${handle ?? "your-shop"}`;
 
   const next = () => setI((v) => Math.min(v + 1, ORDER.length - 1));
-  const back = () => setI((v) => Math.max(v - 1, 0));
+
+  // Each step is a browser history entry, so the phone's own back gesture or
+  // button goes to the previous step instead of leaving onboarding.
+  const iRef = useRef(i);
+  iRef.current = i;
+  useEffect(() => {
+    if (window.history.state?.ob !== i) {
+      if (typeof window.history.state?.ob === "number") window.history.pushState({ ...window.history.state, ob: i }, "");
+      else window.history.replaceState({ ...window.history.state, ob: i }, "");
+    }
+  }, [i]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const target = typeof e.state?.ob === "number" ? (e.state.ob as number) : 0;
+      const cur = iRef.current;
+      // No going back into the build animation, or from it into the questions.
+      const locked = ORDER[target] === "building" || (target < cur && (ORDER[cur] === "building" || ORDER[cur] === "result"));
+      if (locked) { window.history.pushState({ ...window.history.state, ob: cur }, ""); return; }
+      setI(target);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const back = () => {
+    if (typeof window.history.state?.ob === "number" && window.history.state.ob > 0) window.history.back();
+    else setI((v) => Math.max(v - 1, 0));
+  };
 
   const answers = (): OnboardingAnswers => ({
     noShows, businessType: BUSINESSES.find((b) => b.id === (biz ?? "other"))!.dbType, shopName, firstName,

@@ -9,7 +9,7 @@ import {
   LayoutGrid, Users2, Settings, Compass, ArrowRightLeft, Gift,
   LogOut, Bell, ChevronsLeft, ChevronsRight, ChevronDown,
   Sun, Moon, User as UserIcon, Search, MessageSquare, Sparkles,
-  CalendarClock, UserRound, MoreHorizontal, Star, Wallet, type LucideIcon, Send, MousePointerClick, ClipboardList, Car } from "lucide-react";
+  CalendarClock, UserRound, MoreHorizontal, ArrowLeft, Star, Wallet, type LucideIcon, Send, MousePointerClick, ClipboardList, Car } from "lucide-react";
 import { logout, searchDashboard, type SearchResult } from "./actions";
 import type { ShopRole } from "@/lib/dashboard/shop";
 import { DashboardThemeProvider, useDashboardTheme } from "./theme-context";
@@ -137,6 +137,18 @@ export function DashboardShell({ initialDark, ...props }: { children: React.Reac
 function DashboardShellInner({ children, user, role, staffName, unreadCount, accessStatus }: { children: React.ReactNode; user: User; role: ShopRole; staffName: string | null; unreadCount: number; accessStatus?: "trialing" | "grace" | "inactive" | "active" | "paused" }) {
   const router = useRouter();
   const pathname = usePathname();
+
+  // Back button on every page that isn't a main tab. Goes back in history when
+  // the user moved around inside the app, else to the parent page (More on phones).
+  const inAppNavs = useRef(-1);
+  useEffect(() => { inAppNavs.current += 1; }, [pathname]);
+  const showBack = ![...MOBILE_PRIMARY_HREFS, "/dashboard/more"].includes(pathname);
+  const goBack = () => {
+    if (inAppNavs.current > 0) { router.back(); return; }
+    const parts = pathname.split("/").filter(Boolean);
+    if (parts.length > 2) router.push("/" + parts.slice(0, -1).join("/"));
+    else router.push(window.matchMedia("(max-width: 768px)").matches ? "/dashboard/more" : "/dashboard");
+  };
   const visibleTabs = role === "owner" ? NAV_TABS : NAV_TABS.filter(t => !t.ownerOnly);
   const [open, setOpen]             = useState(true);
   const { dark, T, toggle }         = useDashboardTheme();
@@ -264,7 +276,14 @@ function DashboardShellInner({ children, user, role, staffName, unreadCount, acc
       <div className="fd-body">
 
         <header className="dashboard-header fd-header">
-          <p className="fd-greet">{greeting}, <span>{name}</span></p>
+          <div className="fd-head-left">
+            {showBack && (
+              <button type="button" className="fd-icon-btn" onClick={goBack} aria-label="Back" title="Back">
+                <ArrowLeft size={18} strokeWidth={1.9} />
+              </button>
+            )}
+            <p className="fd-greet">{greeting}, <span>{name}</span></p>
+          </div>
 
           <div ref={searchRef} className="header-search fd-search">
             <label className="fd-search-box">
