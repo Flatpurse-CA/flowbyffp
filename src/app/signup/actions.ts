@@ -1,5 +1,6 @@
 "use server";
 
+import { alertNewSignup } from "@/lib/adminAlerts";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminClient, isEmailAlreadyConfirmed } from "@/lib/supabase/admin";
@@ -60,6 +61,8 @@ export async function createAccount(formData: FormData) {
   await admin
     .from("profiles")
     .upsert({ id: userId, first_name: firstName, last_name: lastName, ...(marketingOptIn ? { marketing_opt_in: true, marketing_opt_in_at: new Date().toISOString() } : {}) });
+
+  await alertNewSignup({ firstName, lastName, email, marketingOptIn });
 
   // FL-018: legal acceptance record (version, time, IP).
   const ip = await getClientIp();

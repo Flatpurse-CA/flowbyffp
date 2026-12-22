@@ -1,5 +1,6 @@
 "use server";
 
+import { alertDemoRequest } from "@/lib/adminAlerts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 
@@ -59,5 +60,6 @@ export async function submitDemoFunnel(input: DemoFunnelInput): Promise<{ error:
     return { error: "We couldn't save your details. Please try again or email support@flatpurse.com." };
   }
 
+  await alertDemoRequest({ ...base, ...answers, marketing_opt_in: base.marketing_opt_in ? "Yes" : "No" });
   return { error: null };
 }

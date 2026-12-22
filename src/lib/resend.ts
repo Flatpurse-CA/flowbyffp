@@ -4,7 +4,9 @@ import { logMessage, type MessageLogEntry } from "@/lib/messageLog";
 
 const FROM = process.env.RESEND_FROM_EMAIL ?? "FlatPurse Flow <onboarding@resend.dev>";
 // Founder emails (Spec 4B): "George from Flow" on mail.flatpurse.com, replies go to George.
-const FOUNDER_FROM = process.env.RESEND_FOUNDER_FROM ?? "George from Flow <george@mail.flatpurse.com>";
+// Must be on a domain verified in Resend (flow.flatpurse.com). mail.flatpurse.com
+// was never verified, so every founder email failed until Dec 2026.
+const FOUNDER_FROM = `George from Flow <george@${(FROM.match(/@([^>\s]+)/)?.[1]) ?? "flow.flatpurse.com"}>`;
 const FOUNDER_REPLY_TO = process.env.RESEND_FOUNDER_REPLY_TO ?? "george@flatpurse.com";
 
 function client(): Resend | null {
@@ -95,7 +97,10 @@ export type EmailTemplateKey =
   | "booking_cancelled" | "booking_rescheduled" | "appointment_reminder"
   | "no_show" | "review_request" | "new_booking_alert" | "staff_activated"
   | "shop_setup_reminder" | "verify_nudge" | "owner_welcome" | "setup_resume"
-  | "booking_page_steps" | "booking_link_live" | "staff_invite_reminder";
+  | "booking_page_steps" | "booking_link_live" | "staff_invite_reminder"
+  | "verify_nudge_2" | "verify_nudge_3" | "setup_resume_2" | "setup_resume_3"
+  | "card_nudge_1" | "card_nudge_2" | "card_nudge_3" | "trial_started"
+  | "import_nudge" | "first_booking_nudge" | "subscription_cancelled";
 
 export type EmailTemplateContent = { subject: string; heading: string; body: string; cta_label: string | null };
 
@@ -122,10 +127,25 @@ export const EMAIL_TEMPLATE_INFO: Record<EmailTemplateKey, { label: string; desc
   booking_page_steps:        { label: "E3a: Day 1, setup not done", description: "From George, day 1 if services or the booking link are missing.", tokens: ["firstName", "businessName", "vertical"],           hasCta: true  },
   booking_link_live:         { label: "E3b: Day 1, setup done",     description: "From George, day 1 once the booking page is live.",                tokens: ["firstName", "bookingUrl"],                          hasCta: true  },
   staff_invite_reminder:     { label: "Staff invite not accepted",  description: "To the owner, 2 days after a staff invite is still not accepted.", tokens: ["staffName", "shopName"],                          hasCta: true  },
+  verify_nudge_2:            { label: "E0b-2: Not verified, day 1", description: "From George, 1 day after signup if the email is still not verified.", tokens: ["firstName", "businessName"], hasCta: true },
+  verify_nudge_3:            { label: "E0b-3: Not verified, day 3", description: "From George, last reminder 3 days after signup.",                    tokens: ["firstName", "businessName"], hasCta: true },
+  setup_resume_2:            { label: "E2-2: Setup not finished, day 2", description: "From George, 2 days after verifying if setup is unfinished.",   tokens: ["firstName", "businessName"], hasCta: true },
+  setup_resume_3:            { label: "E2-3: Setup not finished, day 3", description: "From George, last setup reminder 3 days after verifying.",       tokens: ["firstName", "businessName"], hasCta: true },
+  card_nudge_1:              { label: "C1: No card, 2 hours",       description: "From George, 2 hours after setup if the trial hasn't started.",    tokens: ["firstName", "businessName"], hasCta: true },
+  card_nudge_2:              { label: "C2: No card, day 1",         description: "From George, 1 day after setup if the trial hasn't started.",      tokens: ["firstName", "businessName"], hasCta: true },
+  card_nudge_3:              { label: "C3: No card, day 3",         description: "From George, last trial reminder 3 days after setup.",             tokens: ["firstName", "businessName"], hasCta: true },
+  trial_started:             { label: "Trial started",              description: "From George, right after the card is added and the trial starts.", tokens: ["firstName", "businessName", "chargeDate", "planName", "bookingUrl"], hasCta: true },
+  import_nudge:              { label: "T2: Clients not imported",   description: "From George, trial day 2, for shops switching apps with no clients in Flow.", tokens: ["firstName", "platform"], hasCta: true },
+  first_booking_nudge:       { label: "T3: No bookings yet",        description: "From George, trial day 3 if the shop has no bookings yet.",        tokens: ["firstName", "businessName", "bookingUrl"], hasCta: true },
+  subscription_cancelled:    { label: "Plan cancelled",             description: "From George, when a shop's subscription ends.",                    tokens: ["firstName", "businessName"], hasCta: false },
 };
 
 /** Spec 4B: founder emails are plain-text style from George, so they read like a personal note. */
-const FOUNDER_KEYS: EmailTemplateKey[] = ["verify_nudge", "owner_welcome", "setup_resume", "booking_page_steps", "booking_link_live"];
+const FOUNDER_KEYS: EmailTemplateKey[] = [
+  "verify_nudge", "verify_nudge_2", "verify_nudge_3", "owner_welcome", "setup_resume", "setup_resume_2", "setup_resume_3",
+  "booking_page_steps", "booking_link_live", "card_nudge_1", "card_nudge_2", "card_nudge_3", "trial_started",
+  "import_nudge", "first_booking_nudge", "subscription_cancelled",
+];
 const SIGNATURE = "George\nFounder, FlatPurse Flow";
 
 const DEFAULT_TEMPLATES: Record<EmailTemplateKey, EmailTemplateContent> = {
@@ -208,7 +228,7 @@ const DEFAULT_TEMPLATES: Record<EmailTemplateKey, EmailTemplateContent> = {
     cta_label: "Leave a review",
   },
   new_booking_alert: {
-    subject: "New booking: {{clientName}} — {{serviceName}}",
+    subject: "New booking: {{clientName}}, {{serviceName}}",
     heading: "New booking request",
     body: "{{clientName}} requested {{serviceName}}{{stylistLine}}.",
     cta_label: "View in dashboard",
@@ -216,7 +236,7 @@ const DEFAULT_TEMPLATES: Record<EmailTemplateKey, EmailTemplateContent> = {
   staff_activated: {
     subject: "You're all set at {{shopName}}",
     heading: "Hi {{firstName}}, you're in",
-    body: "Your account is active — you can now log in and see your bookings at {{shopName}}.",
+    body: "Your account is active. You can now log in and see your bookings at {{shopName}}.",
     cta_label: null,
   },
   shop_setup_reminder: {
@@ -226,34 +246,100 @@ const DEFAULT_TEMPLATES: Record<EmailTemplateKey, EmailTemplateContent> = {
     cta_label: "Finish setting up",
   },
   verify_nudge: {
-    subject: "Your Flow account is almost ready",
+    subject: "You're one step from your booking page",
     heading: "Hi {{firstName}},",
-    body: "You started setting up Flow for {{businessName}} but didn't finish verifying your email. Tap below and we'll send a fresh code. It takes 30 seconds.",
+    body: "You started setting up Flow for {{businessName}} and stopped just before the end. Everything you entered is saved.\n\nTap below and we'll send you a fresh code. It takes about a minute.",
+    cta_label: "Finish signing up",
+  },
+  verify_nudge_2: {
+    subject: "Your Flow account is still waiting",
+    heading: "Hi {{firstName}},",
+    body: "Your account for {{businessName}} is set up but not confirmed yet, so your booking page can't go live.\n\nIf the code never arrived, check your spam or promotions folder, or tap below and we'll send a new one.\n\nIf something didn't work, just reply. I read every email.",
+    cta_label: "Send me a new code",
+  },
+  verify_nudge_3: {
+    subject: "Should I keep your account open?",
+    heading: "Hi {{firstName}},",
+    body: "This is my last nudge about finishing your Flow signup for {{businessName}}.\n\nIf now isn't the right time, no problem. If you got stuck, reply and tell me where. I'll fix it, or set it up with you over a quick call.\n\nWhen you're ready, you're one tap away.",
     cta_label: "Finish signing up",
   },
   owner_welcome: {
-    subject: "Welcome to Flow, {{firstName}} 👋",
+    subject: "Welcome to Flow, {{firstName}}",
     heading: "Hi {{firstName}},",
-    body: "I'm George, founder of FlatPurse Flow. Thank you for trusting us with {{businessName}}.\n\nFlow does three things for you:\n- Takes your bookings and payments, 24/7.\n- Wins back no-shows and quiet clients automatically.\n- Tells you every morning what's happening in your business.\n\nYour next 15 minutes: add your services, invite your team, turn on AutoPilot.\n\nReply to this email anytime. It comes straight to me.",
-    cta_label: "Continue setup",
+    body: "I'm George, founder of FlatPurse Flow. Thank you for trusting us with {{businessName}}.\n\nFlow does three things for you:\n- Takes your bookings and payments, day and night.\n- Follows up on no-shows and quiet clients for you.\n- Tells you every morning what's happening in your business.\n\nNext, finish your setup. It takes about 5 minutes, and then your booking page is ready.\n\nReply to this email any time. It comes straight to me.",
+    cta_label: "Finish my setup",
   },
   setup_resume: {
     subject: "Pick up where you left off",
     heading: "Hi {{firstName}},",
-    body: "You're on step {{stepNumber}} of {{totalSteps}}: {{stepName}}. Everything you entered is saved.\n\nMost owners finish in under 15 minutes.",
-    cta_label: "Continue setup",
+    body: "You're signed in, but {{businessName}} isn't set up yet. Everything you've entered so far is saved.\n\nThe rest takes about 5 minutes: your services, your hours and your booking link. Then clients can book you any time.",
+    cta_label: "Finish my setup",
   },
   booking_page_steps: {
-    subject: "Your booking page is 2 steps away",
+    subject: "Your booking page is 5 minutes away",
     heading: "Hi {{firstName}},",
-    body: "Once your services are in, clients can book {{businessName}} 24/7, even at 11 pm when you're off.\n\nWe've suggested the most common {{vertical}} services for you. Just check the prices and durations.",
-    cta_label: "Add my services",
+    body: "Once your setup is done, clients can book {{businessName}} around the clock, even at 11 pm when you're off.\n\nWe've already suggested the most common {{vertical}} services. Keep the ones that fit, set your hours, and you're live.",
+    cta_label: "Finish my setup",
+  },
+  setup_resume_2: {
+    subject: "Is something in the way?",
+    heading: "Hi {{firstName}},",
+    body: "You signed up for Flow two days ago and haven't finished setting up {{businessName}}.\n\nIf you're switching from another app and worried about your client list, don't be. Send it to us and we'll move it over for you.\n\nIf something else is stopping you, reply and tell me. I'll help you get it done.",
+    cta_label: "Finish my setup",
+  },
+  setup_resume_3: {
+    subject: "Last note from me",
+    heading: "Hi {{firstName}},",
+    body: "This is the last reminder I'll send about setting up {{businessName}}.\n\nYour account stays open, so you can finish any time. If you'd like a hand, reply with a time that suits you and I'll walk you through it on a call. It takes about 15 minutes.",
+    cta_label: "Finish my setup",
+  },
+  card_nudge_1: {
+    subject: "One step left: start your free trial",
+    heading: "Hi {{firstName}},",
+    body: "{{businessName}} is set up. Add a card to start your 14-day free trial of Pro+ and switch your booking page on.\n\nNothing is charged today. Your first charge is at the end of the trial, and if you cancel before then you pay nothing.",
+    cta_label: "Start my free trial",
+  },
+  card_nudge_2: {
+    subject: "Your booking page is ready to go live",
+    heading: "Hi {{firstName}},",
+    body: "Everything for {{businessName}} is in place. The only thing left is starting your trial.\n\nFor 14 days you get everything in Pro+, including AutoPilot, which follows up on no-shows and brings quiet clients back. Nothing is charged until day 14.",
+    cta_label: "Start my free trial",
+  },
+  card_nudge_3: {
+    subject: "Before I stop reminding you",
+    heading: "Hi {{firstName}},",
+    body: "This is my last reminder about starting your trial for {{businessName}}.\n\nIf adding a card is what's holding you back, that's fair. We ask for it so your trial runs without a break, and nothing is charged before day 14. You can cancel from Settings in a couple of taps.\n\nIf you have a question first, just reply.",
+    cta_label: "Start my free trial",
+  },
+  trial_started: {
+    subject: "Your free trial has started",
+    heading: "Hi {{firstName}},",
+    body: "Your 14-day trial of Pro+ for {{businessName}} is on, with every feature switched on.\n\nYour first charge is on {{chargeDate}}, on the {{planName}} plan. We'll remind you 3 days before. Cancel any time before then and you pay nothing.\n\nThree things to do this week:\n- Share your booking link: {{bookingUrl}}\n- Bring your clients over, or send us the file and we'll do it\n- Turn on AutoPilot, so no-shows and quiet clients hear from you automatically",
+    cta_label: "Open my dashboard",
   },
   booking_link_live: {
     subject: "Your booking link is live. Here's where to put it",
     heading: "Hi {{firstName}},",
-    body: "Your booking page: {{bookingUrl}}\n\nPut it in these 3 places today:\n- Your Instagram bio\n- Your Google Business Profile\n- Your text replies to clients (\"Book here anytime: {{bookingUrl}}\")",
+    body: "Your booking page: {{bookingUrl}}\n\nPut it in these 3 places today:\n- Your Instagram bio\n- Your Google Business Profile\n- Your text replies to clients (\"Book here any time: {{bookingUrl}}\")",
     cta_label: "Open my booking page",
+  },
+  import_nudge: {
+    subject: "Want us to move your clients over?",
+    heading: "Hi {{firstName}},",
+    body: "You mentioned you're coming from {{platform}}. Your client list isn't in Flow yet, and AutoPilot needs it to start rebooking people.\n\nTwo ways to do it:\n- Export your list from {{platform}} and upload it. Flow reads it in a few minutes.\n- Or email the file to support@flatpurse.com and we'll bring it in for you.",
+    cta_label: "Import my clients",
+  },
+  first_booking_nudge: {
+    subject: "How to get your first online booking",
+    heading: "Hi {{firstName}},",
+    body: "{{businessName}} doesn't have an online booking yet. That's normal in the first week. Clients just need to see your link.\n\nYour link: {{bookingUrl}}\n\nThe quickest win: next time a client messages you to book, send the link instead of going back and forth. Then add it to your Instagram bio and Google Business Profile.",
+    cta_label: "Open my booking page",
+  },
+  subscription_cancelled: {
+    subject: "Your Flow plan has been cancelled",
+    heading: "Hi {{firstName}},",
+    body: "Your plan for {{businessName}} is cancelled and you won't be charged again. Your data stays safe, so if you come back everything will be where you left it.\n\nCould I ask one thing? What made you leave? Just reply. It helps us decide what to fix next.",
+    cta_label: null,
   },
   staff_invite_reminder: {
     subject: "{{staffName}} hasn't joined yet",
@@ -588,7 +674,18 @@ async function buildPreview(key: EmailTemplateKey): Promise<{ subject: string; h
     case "booking_page_steps":
     case "booking_link_live":
     case "staff_invite_reminder":
-      return renderTemplate(key, { firstName: "Jordan", businessName: "Luxe Hair Studio", stepNumber: "2", totalSteps: "4", stepName: "Add your services", vertical: "hair salon", bookingUrl: "https://flow.flatpurse.com/book/luxe", staffName: "Sam", shopName: "Luxe Hair Studio" }, { ctaUrl: "https://flow.flatpurse.com/dashboard" });
+    case "verify_nudge_2":
+    case "verify_nudge_3":
+    case "setup_resume_2":
+    case "setup_resume_3":
+    case "card_nudge_1":
+    case "card_nudge_2":
+    case "card_nudge_3":
+    case "trial_started":
+    case "import_nudge":
+    case "first_booking_nudge":
+    case "subscription_cancelled":
+      return renderTemplate(key, { firstName: "Jordan", businessName: "Luxe Hair Studio", stepNumber: "2", totalSteps: "4", stepName: "Add your services", vertical: "hair salon", bookingUrl: "https://flow.flatpurse.com/book/luxe", staffName: "Sam", shopName: "Luxe Hair Studio", chargeDate: "January 5, 2027", planName: "Pro", platform: "Square" }, { ctaUrl: "https://flow.flatpurse.com/dashboard" });
     case "password_changed":
       return renderTemplate(key, { firstName: "Jordan" }, {
         footerHtml: `<p style="color: #999; font-size: 12px;">If you didn't make this change, contact us right away.</p>`,
@@ -656,4 +753,24 @@ export async function sendDigestEmail(to: string, input: {
     ${x.lines.map((l) => `<p style="color: #333; font-size: 14px; line-height: 1.5; margin: 0 0 6px;">${escapeHtml(l)}</p>`).join("")}`).join("");
   const html = renderShell({ heading: input.heading, bodyHtml: (input.intro ? paragraphsHtml(input.intro) : "") + sec, ctaHtml: ctaHtml(input.ctaLabel, input.ctaUrl) });
   return send({ to, subject: input.subject, html, log: { shopId: input.shopId, kind: input.kind, audience: "owner" } });
+}
+
+// ─── Admin alerts (to the Flow team) ─────────────────────────────────────────
+/** Internal notice to the Flow team: a heading, a few labelled facts, optional sections and a link. */
+export async function sendAdminAlert(to: string[], input: {
+  kind: string; subject: string; heading: string; rows?: [string, string][];
+  sections?: { title: string; lines: string[] }[]; ctaLabel?: string; ctaUrl?: string;
+}) {
+  const rows = (input.rows ?? []).filter(([, v]) => v).map(([k, v]) =>
+    `<tr><td style="padding: 6px 12px 6px 0; color: #777; font-size: 13px; vertical-align: top; white-space: nowrap;">${escapeHtml(k)}</td><td style="padding: 6px 0; color: #111; font-size: 14px;">${escapeHtml(v)}</td></tr>`).join("");
+  const sec = (input.sections ?? []).filter((x) => x.lines.length).map((x) => `
+    <h2 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #6d28d9; margin: 22px 0 8px;">${escapeHtml(x.title)}</h2>
+    ${x.lines.map((l) => `<p style="color: #333; font-size: 14px; line-height: 1.5; margin: 0 0 6px;">${escapeHtml(l)}</p>`).join("")}`).join("");
+  const html = renderShell({
+    heading: input.heading,
+    bodyHtml: (rows ? `<table style="border-collapse: collapse; margin: 8px 0 4px;">${rows}</table>` : "") + sec,
+    ctaHtml: ctaHtml(input.ctaLabel, input.ctaUrl),
+  });
+  const results = await Promise.all(to.map((addr) => send({ to: addr, subject: input.subject, html, log: { kind: input.kind, audience: "system" } })));
+  return { error: results.find((r) => r.error)?.error ?? null };
 }

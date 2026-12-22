@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runDueJobs } from "@/lib/scheduler";
 import { JOB_HANDLERS } from "@/lib/jobs";
 import { seedDigestJobs } from "@/lib/digests";
+import { runLifecycleEmails } from "@/lib/lifecycleEmails";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Runs due scheduled jobs (FL-004). Called every 10 minutes by Supabase pg_cron
@@ -21,6 +22,9 @@ async function authorized(req: NextRequest): Promise<boolean> {
 export async function GET(req: NextRequest) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Queue each shop's next brief/recaps once an hour (idempotent), then run what's due.
-  const seeded = new Date().getUTCMinutes() < 10 ? await seedDigestJobs() : null;
-  return NextResponse.json({ seeded, ran: await runDueJobs(JOB_HANDLERS) });
+  // Once an hour too: signup follow-ups and the team's morning summary (each send is deduped).
+  const hourly = new Date().getUTCMinutes() < 10;
+  const seeded = hourly ? await seedDigestJobs() : null;
+  const lifecycle = hourly ? await runLifecycleEmails().catch((e) => ({ error: String(e) })) : null;
+  return NextResponse.json({ seeded, lifecycle, ran: await runDueJobs(JOB_HANDLERS) });
 }

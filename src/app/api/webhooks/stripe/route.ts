@@ -1,4 +1,6 @@
 import { isFoundersPriceId } from "@/lib/plans";
+import { alertPayment } from "@/lib/adminAlerts";
+import { onTrialStarted, onFirstPayment, onCancelled } from "@/lib/lifecycleEmails";
 import { sendBillingEmail } from "@/lib/resend";
 import { ownerContact } from "@/lib/billing/notices";
 import { NextResponse } from "next/server";
@@ -97,6 +99,14 @@ export async function POST(req: Request) {
         })
         .eq("id", shopId);
 
+      // Owner "your trial has started" + team alert. Deduped, so a Stripe retry can't double-send.
+      try {
+        const chargeAt = confirmed.status === "trialing" && confirmed.trial_end ? confirmed.trial_end * 1000 : null;
+        await onTrialStarted(shopId, planKey, interval, chargeAt);
+      } catch (e) {
+        console.error("trial started emails failed", e);
+      }
+
       // Never fail the webhook over a referral: a Stripe retry would re-run the
       // founders schedule setup above, which isn't repeatable. A failed reward
       // is released back to 'signed_up' so it shows as pending, not lost.
@@ -119,9 +129,11 @@ export async function POST(req: Request) {
       if (!shop.payment_failed_at) {
         await admin.from("shops").update({ payment_failed_at: new Date().toISOString(), dunning_step: 0, subscription_status: "past_due" }).eq("id", shop.id);
         await sendDunningEmail(admin, shop as never, 0);
+        await alertPayment(shop.id as string, "payment_failed", inv.amount_due ?? 0);
       }
     } else if (shop && event.type === "invoice.paid" && inv.amount_paid > 0) {
       await admin.from("shops").update({ payment_failed_at: null, dunning_step: 0 }).eq("id", shop.id);
+      await onFirstPayment(shop.id as string, inv.amount_paid);
       // FL-022: a Founders spot counts at the first paid charge.
       const line = inv.lines?.data?.[0] as unknown as { price?: { id?: string }; pricing?: { price_details?: { price?: string } } } | undefined;
       const linePrice = line?.price?.id ?? line?.pricing?.price_details?.price;
@@ -151,6 +163,10 @@ export async function POST(req: Request) {
     const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
     const canceled = event.type === "customer.subscription.deleted";
     const prev = (event.data as { previous_attributes?: { status?: string } }).previous_attributes?.status;
+    if (canceled) {
+      const { data: gone } = await admin.from("shops").select("id").eq("stripe_customer_id", customerId).maybeSingle();
+      if (gone) await onCancelled(gone.id as string, sub.id);
+    }
 
     // Final retry failed: Stripe marks the subscription unpaid (set "If all retries fail" to
     // "mark as unpaid" in Stripe settings). The account pauses; nothing is deleted.

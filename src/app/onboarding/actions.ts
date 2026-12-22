@@ -1,5 +1,6 @@
 "use server";
 
+import { alertSetupFinished } from "@/lib/adminAlerts";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -142,6 +143,8 @@ export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?
     })
     .eq("id", shopId);
   if (extraError && !isMissingColumn(extraError)) return { error: extraError.message };
+
+  await alertSetupFinished(shopId, { teamSize: a.teamSize, switchFrom: a.switchFrom, goalAmount: Number(a.goalAmount) || 0 });
 
   revalidatePath("/dashboard", "layout");
   return { handle };
