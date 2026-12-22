@@ -1,5 +1,8 @@
 "use server";
 
+import { shopHasFeature } from "@/lib/dashboard/plan";
+import { FEATURE_PLAN_LABEL } from "@/lib/planAccess";
+
 import { requireTwoStep } from "@/lib/auth/twoStep";
 import { revalidatePath } from "next/cache";
 import { requireShop, getShopContext, getAuthUser } from "@/lib/dashboard/shop";
@@ -229,6 +232,13 @@ export async function setFlowEnabled(flow: FlowKey, enabled: boolean): Promise<{
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") return { error: "Only the shop owner can change AutoPilot flows" };
   const { supabase, shopId } = await requireShop();
+
+  if (enabled) {
+    const feature = flow === "frontdesk" ? "frontdesk" : flow === "noshow" ? "noshow_recovery" : "autopilot";
+    if (!(await shopHasFeature(shopId, feature))) {
+      return { error: `This flow is on ${FEATURE_PLAN_LABEL[feature]}. Upgrade in Settings > Billing to turn it on.` };
+    }
+  }
 
   const column = FLOW_COLUMN[flow];
   const { error } = await supabase.from("shops").update({ [column]: enabled }).eq("id", shopId);

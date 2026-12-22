@@ -44,7 +44,9 @@ function timeAgo(iso: string) {
   return `${Math.floor(hr / 24)}d ago`;
 }
 
-export function AutoPilotClient({ state }: { state: AutopilotState }) {
+const PRO_PLUS_FLOWS: FlowKey[] = ["filler", "winback", "reminders", "birthday"];
+
+export function AutoPilotClient({ state, proPlus = true }: { state: AutopilotState; proPlus?: boolean }) {
   if (!state.stripeConnected) {
     return (
       <div style={{ maxWidth: 700, margin: "0 auto" }}>
@@ -182,9 +184,15 @@ export function AutoPilotClient({ state }: { state: AutopilotState }) {
                     {stats.count} action{stats.count === 1 ? "" : "s"} · {fmtPrice(stats.revenue)} contributed
                   </p>
                 </div>
+                {!proPlus && PRO_PLUS_FLOWS.includes(flow.id) ? (
+                  <Link href="/dashboard/settings?tab=Billing" style={{ fontSize: 10, fontWeight: 700, color: "#fff", background: "rgb(109,40,217)", padding: "4px 10px", borderRadius: 20, textDecoration: "none" }}>
+                    Pro+
+                  </Link>
+                ) : (
                 <span style={{ fontSize: 10, fontWeight: 700, color: "var(--dsel-text-l, var(--dgreen-text))", background: "var(--dbadge-green-l, rgba(16,185,129,0.1))", padding: "4px 10px", borderRadius: 20 }}>
                   Running
                 </span>
+                )}
               </div>
             );
           })}

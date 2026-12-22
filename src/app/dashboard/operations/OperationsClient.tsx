@@ -43,7 +43,7 @@ function KPITile({ label, value, sub, positive }: { label: string; value: string
   );
 }
 
-export function OperationsClient({ data }: { data: OperationsData }) {
+export function OperationsClient({ data, canSegments = true }: { data: OperationsData; canSegments?: boolean }) {
   const [mod, setMod] = useState<Module>("Overview");
   const now = useMemo(() => new Date(), []);
 
@@ -129,7 +129,7 @@ export function OperationsClient({ data }: { data: OperationsData }) {
         />
       )}
       {mod === "Team" && <TeamModule staff={data.staff} metricsAppts={metricsAppts} monthStart={monthStart} now={now} />}
-      {mod === "Clients" && <ClientsModule clients={allClients} appointments={clientAppts} now={now} retention={retention} />}
+      {mod === "Clients" && <ClientsModule clients={allClients} appointments={clientAppts} now={now} retention={retention} canSegments={canSegments} />}
       {mod === "AI" && <AIModule opportunities={opportunities} />}
       {mod === "Finance" && <Finance data={data} />}
     </div>
@@ -336,8 +336,8 @@ function TeamModule({ staff, metricsAppts, monthStart, now }: {
 }
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
-function ClientsModule({ clients, appointments, now, retention }: {
-  clients: ReturnType<typeof deriveClients>; appointments: ClientAppointment[]; now: Date; retention: number;
+function ClientsModule({ clients, appointments, now, retention, canSegments }: {
+  clients: ReturnType<typeof deriveClients>; appointments: ClientAppointment[]; now: Date; retention: number; canSegments: boolean;
 }) {
   const segments = [
     { label: "VIP", count: clients.filter(c => c.tag === "VIP").length, color: "var(--damber-text)" },
@@ -390,6 +390,13 @@ function ClientsModule({ clients, appointments, now, retention }: {
           </svg>
           <p style={{ color: "var(--dw5)", fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", margin: 0 }}>Rebooking rate</p>
         </div>
+        {!canSegments ? (
+          <div style={{ ...card, display: "flex", flexDirection: "column", justifyContent: "center", gap: 10 }}>
+            <p style={{ color: "var(--dtext)", fontSize: 14, fontWeight: 700, margin: 0 }}>Automatic client segments</p>
+            <p style={{ color: "var(--dw45)", fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>See your VIP, loyal, overdue and churn-risk clients at a glance. Available on Pro and up.</p>
+            <a href="/dashboard/settings?tab=Billing" style={{ alignSelf: "flex-start", fontSize: 12.5, fontWeight: 700, color: "#fff", background: "rgb(109,40,217)", padding: "8px 14px", borderRadius: 9, textDecoration: "none" }}>Upgrade to Pro</a>
+          </div>
+        ) : (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
           {segments.map(s => (
             <div key={s.label} style={{ ...card, padding: "14px 16px" }}>
@@ -398,6 +405,7 @@ function ClientsModule({ clients, appointments, now, retention }: {
             </div>
           ))}
         </div>
+        )}
       </div>
 
       <div style={card}>

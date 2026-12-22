@@ -381,7 +381,7 @@ export async function markNoShow(id: string) {
   revalidatePath("/dashboard/appointments");
   const feeAvailable = appt ? await noShowFeeFor(shopId, Number(appt.price), appt.customer_id as string | null, appt.fee_charged_at as string | null) : 0;
 
-  if (appt?.client_email && !(await shopHasFeature(shopId, "autopilot"))) {
+  if (appt?.client_email && !(await shopHasFeature(shopId, "noshow_recovery"))) {
     const shop = await getShopEmailContext(supabase, shopId);
     if (shop) {
       try {

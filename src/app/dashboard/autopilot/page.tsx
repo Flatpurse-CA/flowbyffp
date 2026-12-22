@@ -42,9 +42,10 @@ export default async function AutoPilotPage() {
     );
   }
 
-  if (!(await shopHasFeature(ctx.shopId, "autopilot"))) {
-    return <PlanUpsell feature="AutoPilot" plan="Pro+" body="Upgrade to Pro+ for No-Show Recovery, the Last-Minute Slot Filler, 30-day win-backs and birthday offers, running on their own." />;
+  if (!(await shopHasFeature(ctx.shopId, "noshow_recovery"))) {
+    return <PlanUpsell feature="AutoPilot" plan="Pro" body="Upgrade to Pro for the AI Front Desk and No-Show Recovery, or Pro+ for all six AutoPilot flows, running on their own." />;
   }
+  const proPlus = await shopHasFeature(ctx.shopId, "autopilot");
 
   await logFeatureUsage("autopilot_viewed", ctx.shopId);
 
@@ -52,7 +53,7 @@ export default async function AutoPilotPage() {
   return (
     <>
       {approval && <ApprovalQueue state={approval} />}
-      <AutoPilotClient state={state} />
+      <AutoPilotClient state={state} proPlus={proPlus} />
     </>
   );
 }

@@ -190,6 +190,7 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
   const coverFileRef   = useRef<HTMLInputElement>(null);
   const [flows, setFlows]     = useState<Flow[]>(() => INITIAL_FLOWS.map(f => ({ ...f, enabled: initialFlowFlags[f.key] })));
   const [flowSaving, setFlowSaving] = useState<FlowKey | null>(null);
+  const [flowError, setFlowError] = useState<{ key: FlowKey; msg: string } | null>(null);
   const [hours, setHours]     = useState<HourRow[]>(() => buildHourRows(initialBusinessHours));
   const [savingHours, setSavingHours] = useState(false);
   const [hoursSaved, setHoursSaved]   = useState(false);
@@ -373,7 +374,10 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
     setFlowSaving(key);
     setFlowEnabled(key, next)
       .then(res => {
-        if (res.error) setFlows(f => f.map(fl => fl.key === key ? { ...fl, enabled: !next } : fl));
+        if (res.error) {
+          setFlows(f => f.map(fl => fl.key === key ? { ...fl, enabled: !next } : fl));
+          setFlowError({ key, msg: res.error });
+        } else setFlowError(null);
       })
       .finally(() => setFlowSaving(null));
   };
@@ -770,6 +774,7 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
                       <p style={{ color: "var(--dw3)", fontSize: 12, margin: 0 }}>
                         {locked ? "Requires a connected SMS number — contact support to set this up." : fl.description}
                       </p>
+                      {flowError?.key === fl.key && <p role="alert" style={{ color: "var(--dred-text)", fontSize: 12, margin: "4px 0 0" }}>{flowError.msg}</p>}
                     </div>
 
                     <div style={{ textAlign: "right", marginRight: 10 }}>

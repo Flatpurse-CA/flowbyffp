@@ -282,11 +282,14 @@ Deno.serve(async () => {
   const errors: string[] = [];
 
   for (const shop of shops ?? []) {
-    // AutoPilot is a Pro+ feature (the free trial counts as Pro+).
-    if (!shopHasFeature(shop as unknown as ShopPlanFields, "autopilot", now)) continue;
+    // No-Show Recovery is Pro and up; the Slot Filler is Pro+ (the free trial counts as Pro+).
+    const plan = shop as unknown as ShopPlanFields;
+    const noshowOk = shopHasFeature(plan, "noshow_recovery", now);
+    const fillerOk = shopHasFeature(plan, "autopilot", now);
+    if (!noshowOk && !fillerOk) continue;
     try {
-      if (shop.noshow_recovery_enabled) noshowSent += await runNoShow(shop, now);
-      if (shop.filler_enabled) fillerSent += await runFiller(shop, now);
+      if (noshowOk && shop.noshow_recovery_enabled) noshowSent += await runNoShow(shop, now);
+      if (fillerOk && shop.filler_enabled) fillerSent += await runFiller(shop, now);
     } catch (err) {
       errors.push(`${shop.name}: ${err instanceof Error ? err.message : "Unknown error"}`);
       failed++;

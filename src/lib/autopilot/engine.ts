@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendShopSms } from "@/lib/sms/allowance";
 import { deriveClients, type ClientAppointment, type DerivedClient } from "@/lib/dashboard/clients";
 import { computeAccessStatus } from "@/lib/dashboard/accessStatus";
-import { shopHasFeature } from "@/lib/dashboard/plan";
+import { effectivePlan, planAllows } from "@/lib/planAccess";
 import { twilioConfigured } from "@/lib/twilio";
 import { toE164 } from "@/lib/phone";
 import { sendAutopilotEmail } from "@/lib/resend";
@@ -86,10 +86,21 @@ export async function runAutopilot(now = new Date(), opts: { ignoreQuietHours?: 
     }
     const { status } = computeAccessStatus(shop);
     if (status !== "active" && status !== "trialing") continue;
-    if (!(await shopHasFeature(shop.id, "autopilot"))) continue;
+    // No-Show Recovery is Pro and up; the other four flows are Pro+ (trial = Pro+).
+    const plan = effectivePlan(shop);
+    const proPlus = planAllows(plan, "autopilot");
+    const gated: Shop = {
+      ...shop,
+      noshow_recovery_enabled: shop.noshow_recovery_enabled && planAllows(plan, "noshow_recovery"),
+      filler_enabled: shop.filler_enabled && proPlus,
+      winback_enabled: shop.winback_enabled && proPlus,
+      reminders_enabled: shop.reminders_enabled && proPlus,
+      birthday_enabled: shop.birthday_enabled && proPlus,
+    };
+    if (!(gated.noshow_recovery_enabled || gated.filler_enabled || gated.winback_enabled || gated.reminders_enabled || gated.birthday_enabled)) continue;
     result.shops += 1;
     try {
-      const r = await runShop(admin, shop, now);
+      const r = await runShop(admin, gated, now);
       result.sent += r.sent;
       result.failed += r.failed;
     } catch (err) {

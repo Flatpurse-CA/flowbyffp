@@ -5,11 +5,12 @@ export const TRIAL_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type PlanKey = "starter" | "pro" | "pro_plus" | "enterprise";
-export type PlanFeature = "frontdesk" | "daily_brief" | "autopilot" | "flow_coach";
+export type PlanFeature = "frontdesk" | "noshow_recovery" | "daily_brief" | "autopilot" | "flow_coach";
 
 const RANK: Record<PlanKey, number> = { starter: 0, pro: 1, pro_plus: 2, enterprise: 3 };
 const MIN_PLAN: Record<PlanFeature, PlanKey> = {
   frontdesk: "pro",
+  noshow_recovery: "pro",
   daily_brief: "pro",
   autopilot: "pro_plus",
   flow_coach: "pro_plus",

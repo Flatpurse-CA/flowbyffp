@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getShopContext } from "@/lib/dashboard/shop";
 import { getOperationsData } from "./actions";
 import { OperationsClient } from "./OperationsClient";
+import { shopHasFeature } from "@/lib/dashboard/plan";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -24,6 +25,6 @@ export default async function OperationsPage() {
 
   if (ctx.role !== "owner") redirect("/dashboard");
 
-  const data = await getOperationsData();
-  return <OperationsClient data={data} />;
+  const [data, canSegments] = await Promise.all([getOperationsData(), shopHasFeature(ctx.shopId, "segments")]);
+  return <OperationsClient data={data} canSegments={canSegments} />;
 }
