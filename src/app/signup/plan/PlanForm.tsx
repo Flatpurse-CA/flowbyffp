@@ -52,10 +52,10 @@ function CheckIcon({ active, isDark }: { active: boolean; isDark: boolean }) {
   );
 }
 
-export function PlanForm({ error, foundersSpotsRemaining, unlimited = false }: { error?: string; foundersSpotsRemaining: number; unlimited?: boolean }) {
+export function PlanForm({ error, foundersSpotsRemaining, unlimited = false, initialPlan = "starter" }: { error?: string; foundersSpotsRemaining: number; unlimited?: boolean; initialPlan?: string }) {
   const { theme } = useTheme();
   const isDark = theme === "dark";
-  const [selected, setSelected] = useState("starter");
+  const [selected, setSelected] = useState(initialPlan);
   const [hovered, setHovered] = useState<string | null>(null);
   const plan = PLANS.find((p) => p.id === selected)!;
 

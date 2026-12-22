@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { getShopContext } from "@/lib/dashboard/shop";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { OnboardingShell } from "@/components/OnboardingShell";
@@ -32,10 +33,11 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
 
   const planKey = (["starter", "pro", "pro_plus"].includes(shop.plan as string) ? shop.plan : "pro") as PlanKey;
   const plan = getPlan(planKey);
-  const list = plan.monthlyPrice ?? 0;
+  const annual = (await cookies()).get("fp_billing")?.value === "annual";
+  const list = (annual ? plan.annualPrice : plan.monthlyPrice) ?? 0;
   const spots = founders?.spots_remaining ?? 0;
   const founder = FOUNDERS_PLANS.includes(planKey as "pro") && (Boolean(shop.is_founder || shop.founder_status) || spots > 0);
-  const firstPrice = founder ? FOUNDERS_PRICES[planKey as "pro"].monthly : list;
+  const firstPrice = founder ? FOUNDERS_PRICES[planKey as "pro"][annual ? "annual" : "monthly"] : list;
   const days = remainingTrialDays(shop.trial_started_at as string | null);
   const chargeDate = formatChargeDate(days);
 
@@ -57,12 +59,12 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
             <span style={{ color: "var(--auth-text)", fontWeight: 700, fontSize: 16 }}>{plan.label}</span>
             <span style={{ color: "var(--auth-text)", fontWeight: 800, fontSize: 20, whiteSpace: "nowrap" }}>
-              {founder && <s style={{ color: "var(--auth-text-sub)", fontWeight: 500, fontSize: 14, marginRight: 6 }}>C${list}</s>}
-              C${firstPrice}<span style={{ fontSize: 13, fontWeight: 500, color: "var(--auth-text-sub)" }}>/mo</span>
+              {founder && <s style={{ color: "var(--auth-text-sub)", fontWeight: 500, fontSize: 14, marginRight: 6 }}>C${list.toLocaleString("en-CA")}</s>}
+              C${firstPrice.toLocaleString("en-CA")}<span style={{ fontSize: 13, fontWeight: 500, color: "var(--auth-text-sub)" }}>{annual ? "/yr" : "/mo"}</span>
             </span>
           </div>
           {founder && <p style={{ ...muted, fontSize: 13 }}>Founders price, locked for life. {spots} of 40 spots left.</p>}
-          <p style={{ ...muted, fontSize: 13 }}>Full Pro+ access during your trial. Prices in CAD, per location, plus applicable tax.</p>
+          <p style={{ ...muted, fontSize: 13 }}>Full Pro+ access during your trial. {annual ? "Billed once a year, up front. " : ""}Prices in CAD, per location, plus applicable tax.</p>
         </div>
 
         {(error || cancelled) && (
@@ -71,6 +73,7 @@ export default async function CardPage({ searchParams }: { searchParams: Promise
 
         <form action={startCardCheckout}>
           <input type="hidden" name="plan" value={planKey} />
+          <input type="hidden" name="interval" value={annual ? "annual" : "monthly"} />
           <SubmitButton
             pendingText="Opening secure checkout..."
             style={{ width: "100%", height: 50, borderRadius: 12, border: "none", background: "rgb(109,40,217)", color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}

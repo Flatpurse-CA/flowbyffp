@@ -26,13 +26,13 @@ const stripe = new Stripe(key);
 // Amounts must stay in step with src/lib/plans.ts (monthlyPrice / annualPrice),
 // which is what the pricing page and dashboard display. Change both together.
 const PLAN_PRODUCTS = [
-  { planKey: "starter", name: "FlatPurse Flow — Starter", monthly: 39, annual: 390 },
-  { planKey: "pro", name: "FlatPurse Flow — Pro", monthly: 89, annual: 890 },
-  { planKey: "pro_plus", name: "FlatPurse Flow — Pro+", monthly: 189, annual: 1890 },
+  { planKey: "starter", name: "FlatPurse Flow — Starter", monthly: 39, annual: 384 },
+  { planKey: "pro", name: "FlatPurse Flow — Pro", monthly: 89, annual: 888 },
+  { planKey: "pro_plus", name: "FlatPurse Flow — Pro+", monthly: 189, annual: 1884 },
 ];
 
 // Founders prices, locked for life (must match FOUNDERS_PRICES in src/lib/plans.ts).
-const FOUNDERS_PRICES = { starter: [29, 290], pro: [66, 660], pro_plus: [139, 1390] };
+const FOUNDERS_PRICES = { starter: [29, 288], pro: [66, 660], pro_plus: [139, 1380] };
 const FOUNDERS_COUPONS = [];
 
 async function findProductByPlanKey(planKey) {

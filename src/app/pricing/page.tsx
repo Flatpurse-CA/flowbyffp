@@ -1,23 +1,33 @@
 import { Inter } from "next/font/google";
 import LandingNav from "@/components/LandingNav";
-import PricingSection from "@/components/PricingSection";
 import Footer from "@/components/Footer";
+import { createAdminClient } from "@/lib/supabase/admin";
+import PricingClient from "./PricingClient";
+import "./pricing.css";
 
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"] });
 
+export const revalidate = 300;
+
 export const metadata = {
-  title: "Pricing | FlatPurse Flow",
+  title: { absolute: "Salon and Barbershop Software Pricing in Canada | FlatPurse Flow" },
   description:
-    "Simple, transparent pricing with zero commission. The first 40 businesses get Founders pricing: at least 25% off every plan, locked in while they stay subscribed.",
+    "Flat monthly plans from C$39, or C$29 for Founders. Zero commission, Interac on your phone and a 14-day free trial of Pro+.",
+  alternates: { canonical: "/pricing" },
 };
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  // FOUNDERS_OPEN: true while any of the 40 Founders spots are left.
+  let foundersOpen = true;
+  try {
+    const { data } = await createAdminClient().from("founders_program").select("spots_remaining").eq("id", true).maybeSingle();
+    if (data) foundersOpen = (data.spots_remaining ?? 0) > 0;
+  } catch {}
+
   return (
-    <div className={inter.className} style={{ background: "#000", color: "#342448" }}>
+    <div className={inter.className} style={{ background: "#050507" }}>
       <LandingNav active="pricing" variant="v2" />
-
-      <PricingSection />
-
+      <PricingClient foundersOpen={foundersOpen} />
       <Footer />
     </div>
   );

@@ -50,8 +50,8 @@ export const PLANS: Plan[] = [
     perfectFor: "Solo businesses getting started.",
     description: "Everything you need to start accepting bookings.",
     monthlyPrice: 39,
-    annualPrice: 390,
-    priceLabel: "C$39/month or C$32.50/month billed annually",
+    annualPrice: 384,
+    priceLabel: "C$39/month or C$32/month billed annually",
     features: [
       "Bookings, calendar & online booking page",
       "Payments & Tap to Pay on iPhone",
@@ -61,8 +61,8 @@ export const PLANS: Plan[] = [
     ],
     teamMemberLimit: 2,
     bookingLimitPerMonth: null,
-    annualMonthlyEquivalent: 32.5,
-    annualSavingsLabel: "Save $78/yr",
+    annualMonthlyEquivalent: 32,
+    annualSavingsLabel: "Save $84/yr",
     cardFee: CARD_FEE,
     interacFee: INTERAC_FEE,
     smsIncluded: "None: pay-as-you-go",
@@ -85,8 +85,8 @@ export const PLANS: Plan[] = [
     perfectFor: "Growing service businesses.",
     description: "Your AI-powered business assistant.",
     monthlyPrice: 89,
-    annualPrice: 890,
-    priceLabel: "C$89/month or C$74.17/month billed annually",
+    annualPrice: 888,
+    priceLabel: "C$89/month or C$74/month billed annually",
     features: [
       "Everything in Starter",
       "AI Front Desk: answers clients and books appointments",
@@ -96,8 +96,8 @@ export const PLANS: Plan[] = [
     ],
     teamMemberLimit: 6,
     bookingLimitPerMonth: null,
-    annualMonthlyEquivalent: 74.17,
-    annualSavingsLabel: "Save $178/yr",
+    annualMonthlyEquivalent: 74,
+    annualSavingsLabel: "Save $180/yr",
     cardFee: CARD_FEE,
     interacFee: INTERAC_FEE,
     smsIncluded: "500/month",
@@ -116,8 +116,8 @@ export const PLANS: Plan[] = [
     perfectFor: "Businesses focused on growth.",
     description: "Everything in Pro, plus advanced AI that improves revenue, profitability and decision-making.",
     monthlyPrice: 189,
-    annualPrice: 1890,
-    priceLabel: "C$189/month or C$157.50/month billed annually",
+    annualPrice: 1884,
+    priceLabel: "C$189/month or C$157/month billed annually",
     features: [
       "Everything in Pro",
       "AutoPilot: no-show recovery, last-minute slot filler, win-backs, birthday offers",
@@ -128,8 +128,8 @@ export const PLANS: Plan[] = [
     ],
     teamMemberLimit: null,
     bookingLimitPerMonth: null,
-    annualMonthlyEquivalent: 157.5,
-    annualSavingsLabel: "Save $378/yr",
+    annualMonthlyEquivalent: 157,
+    annualSavingsLabel: "Save $384/yr",
     cardFee: CARD_FEE,
     interacFee: INTERAC_FEE,
     smsIncluded: "1,000/month",
@@ -215,7 +215,24 @@ const STRIPE_PRICE_ENV: Record<BillablePlanKey, Record<BillingInterval, string>>
   pro_plus: { monthly: "STRIPE_PRICE_PRO_PLUS_MONTHLY", annual: "STRIPE_PRICE_PRO_PLUS_ANNUAL" },
 };
 
+/**
+ * Annual Price IDs pinned in code (Dec 2026 pricing: list 384/888/1884, Founders
+ * 288/660/1380 a year). Price IDs are not secret; pinning them stops a stale env
+ * value from charging the old annual amounts. Monthly IDs still come from env.
+ */
+const PINNED_ANNUAL: Record<BillablePlanKey, string> = {
+  starter: "price_1UpTWACFperxU3kLu7d9tCji",
+  pro: "price_1UpTWACFperxU3kL282wwBx1",
+  pro_plus: "price_1UpTWBCFperxU3kLtLpzQaRM",
+};
+const PINNED_FOUNDERS_ANNUAL: Record<BillablePlanKey, string> = {
+  starter: "price_1UpTWCCFperxU3kLS1MVGaQP",
+  pro: "price_1UfJ1wCFperxU3kLWw9ySDiH",
+  pro_plus: "price_1UpTWCCFperxU3kLEUmGQTwH",
+};
+
 export function getStripePriceId(key: BillablePlanKey, interval: BillingInterval): string {
+  if (interval === "annual") return PINNED_ANNUAL[key];
   const envName = STRIPE_PRICE_ENV[key][interval];
   const id = process.env[envName];
   if (!id) throw new Error(`${envName} is not set, run scripts/stripe-setup-billing.js and add the printed IDs to .env.local`);
@@ -228,15 +245,16 @@ export function getStripePriceId(key: BillablePlanKey, interval: BillingInterval
  * the spec; change them here and in scripts/stripe-setup-billing.js together.
  */
 export const FOUNDERS_PRICES: Record<BillablePlanKey, Record<BillingInterval, number>> = {
-  starter:  { monthly: 29,  annual: 290 },
+  starter:  { monthly: 29,  annual: 288 },
   pro:      { monthly: 66,  annual: 660 },
-  pro_plus: { monthly: 139, annual: 1390 },
+  pro_plus: { monthly: 139, annual: 1380 },
 };
 
 const FOUNDERS_PRICE_ENV = (key: BillablePlanKey, interval: BillingInterval) =>
   `STRIPE_PRICE_FOUNDERS_${key.toUpperCase()}_${interval === "monthly" ? "MONTHLY" : "ANNUAL"}`;
 
 export function getFoundersPriceId(key: BillablePlanKey, interval: BillingInterval): string {
+  if (interval === "annual") return PINNED_FOUNDERS_ANNUAL[key];
   const envName = FOUNDERS_PRICE_ENV(key, interval);
   const id = process.env[envName];
   if (!id) throw new Error(`${envName} is not set, run scripts/stripe-setup-billing.js and add the printed IDs`);
@@ -250,6 +268,7 @@ export function priceIdFor(key: BillablePlanKey, interval: BillingInterval, foun
 
 export function isFoundersPriceId(id: string | null | undefined): boolean {
   if (!id) return false;
+  if (Object.values(PINNED_FOUNDERS_ANNUAL).includes(id)) return true;
   return (["starter", "pro", "pro_plus"] as BillablePlanKey[]).some((k) =>
     (["monthly", "annual"] as BillingInterval[]).some((i) => process.env[FOUNDERS_PRICE_ENV(k, i)] === id));
 }

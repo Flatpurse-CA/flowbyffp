@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { AuthImagePanel } from "@/components/AuthImagePanel";
 import { FlatPurseLogo } from "@/components/FlatPurseLogo";
@@ -26,6 +26,16 @@ export default function SignupPage() {
 function SignupStep1() {
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
+  // Pricing page links carry ?plan=starter|pro|proplus&billing=monthly|annual.
+  // Keep them in cookies so the plan and card steps can preselect them.
+  useEffect(() => {
+    const raw = searchParams.get("plan");
+    const plan = raw === "proplus" ? "pro_plus" : raw;
+    const billing = searchParams.get("billing");
+    const keep = "; path=/; max-age=86400; samesite=lax";
+    if (plan && ["starter", "pro", "pro_plus"].includes(plan)) document.cookie = `fp_plan=${plan}${keep}`;
+    if (billing === "monthly" || billing === "annual") document.cookie = `fp_billing=${billing}${keep}`;
+  }, [searchParams]);
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [isExiting, setIsExiting] = useState(false);
