@@ -4,6 +4,7 @@ import { getAutopilotState } from "./autopilot/actions";
 import { getDailyBriefData } from "./daily-brief/actions";
 import { HomeClient } from "./HomeClient";
 import { getSetupChecklist } from "@/lib/dashboard/setupChecklist";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -33,6 +34,8 @@ export default async function HomePage() {
     getDailyBriefData(),
   ]);
   const setup = await getSetupChecklist(ctx.shopId, ctx.handle ?? null);
+  const { data: ob } = await createAdminClient().from("shops").select("onboarding").eq("id", ctx.shopId).maybeSingle();
+  const monthGoal = Number((ob?.onboarding as { goalAmount?: number } | null)?.goalAmount) || 0;
 
   const todaySchedule = rangeAppts
     .filter(a => {
@@ -73,6 +76,7 @@ export default async function HomePage() {
       staffWorking={brief.today.staffWorking}
       monthRevenue={monthRevenue}
       monthRevenueDeltaPct={monthRevenueDeltaPct}
+      monthGoal={monthGoal}
     />
   );
 }

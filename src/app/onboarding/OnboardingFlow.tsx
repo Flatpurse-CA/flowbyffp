@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { PLATFORMS } from "@/lib/migrate/platforms";
 import {
   ArrowLeft,
   Bell,
@@ -229,13 +230,16 @@ const BUILD_STEPS = [
   { label: "Setting up your booking page", at: 95 },
 ];
 
-// Screen ids, in order. Steps 1..9 carry the "N of 9" counter.
-const QUESTION_STEPS = 9;
+// Screen ids, in order. Steps 1..10 carry the "N of 10" counter.
+const QUESTION_STEPS = 10;
 type Screen =
-  | "first" | "business" | "name" | "services" | "team" | "hours" | "leak" | "fix" | "tone" | "goal"
+  | "first" | "business" | "name" | "services" | "team" | "hours" | "switch" | "leak" | "fix" | "tone" | "goal" | "welcome"
   | "building" | "result" | "booking" | "firstwin" | "alerts" | "trial";
 
-const ORDER: Screen[] = ["first", "business", "name", "services", "team", "hours", "leak", "fix", "tone", "goal", "building", "result", "booking", "firstwin", "alerts", "trial"];
+const ORDER: Screen[] = ["first", "business", "name", "services", "team", "hours", "switch", "leak", "fix", "tone", "goal", "building", "result", "booking", "firstwin", "alerts", "welcome", "trial"];
+
+// Founder welcome video, shown before the dashboard. Screen is skipped when unset.
+const WELCOME_VIDEO = process.env.NEXT_PUBLIC_WELCOME_VIDEO_URL ?? "";
 
 export type TrialInfo = { price: number; founder: boolean; days: number } | null;
 
@@ -275,6 +279,8 @@ export function OnboardingFlow({
   const [tone, setTone] = useState<OnboardingAnswers["tone"]>("friendly");
   const [goal, setGoal] = useState<OnboardingAnswers["goal"]>("fill");
   const [planName, setPlanName] = useState("");
+  const [goalAmount, setGoalAmount] = useState("");
+  const [switchFrom, setSwitchFrom] = useState<string | null>(null);
   const planEdited = useRef(false);
 
   const [handle, setHandle] = useState<string | null>(null);
@@ -301,6 +307,7 @@ export function OnboardingFlow({
   const answers = (): OnboardingAnswers => ({
     noShows, businessType: BUSINESSES.find((b) => b.id === (biz ?? "other"))!.dbType, shopName, firstName,
     services, teamSize: teamSize ?? "1", priceBand: priceBand ?? "30-60", avgPrice, days, opens, closes, leak, tone, goal, planName,
+    goalAmount: Number(goalAmount) || 0, switchFrom: switchFrom ?? "fresh",
   });
 
   async function save() {
@@ -318,7 +325,7 @@ export function OnboardingFlow({
   }
 
   function finish() {
-    router.push("/dashboard");
+    router.push(switchFrom && switchFrom !== "fresh" ? `/dashboard/migrate?from=${switchFrom}` : "/dashboard");
   }
 
   const stepNo = i >= 1 && i <= QUESTION_STEPS ? i : null;
@@ -598,6 +605,20 @@ export function OnboardingFlow({
               })}
             </div>
             <div>
+              <p style={label}>Monthly sales goal</p>
+              <div style={{ position: "relative" }}>
+                <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: C.sub, fontWeight: 600 }}>C$</span>
+                <input
+                  style={{ ...input, paddingLeft: 42 }}
+                  inputMode="numeric"
+                  placeholder={String(Math.round((avgPrice * weeklyHours * 4) / 100) * 50 || 5000)}
+                  value={goalAmount}
+                  onChange={(e) => setGoalAmount(e.target.value.replace(/[^0-9]/g, "").slice(0, 7))}
+                />
+              </div>
+              <p style={{ ...lead, margin: "6px 0 0", fontSize: 13 }}>Flow tracks it on your dashboard.</p>
+            </div>
+            <div>
               <p style={label}>Name your plan</p>
               <input
                 style={input}
@@ -700,10 +721,57 @@ export function OnboardingFlow({
                 try { await Notification.requestPermission(); } catch { /* user can enable later in settings */ }
               }
               if (!preview) await saveAlertsChoice(on);
-              if (trial) next();
+              if (WELCOME_VIDEO || preview) next();
+              else if (trial) setI(ORDER.indexOf("trial"));
               else finish();
             }}
           />
+        )}
+
+        {screen === "switch" && (
+          <>
+            <div>
+              <h1 style={h1}>Where are your clients now?</h1>
+              <p style={lead}>We&apos;ll help you bring them over to Flow right after setup.</p>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {[...PLATFORMS.filter((p) => p.id !== "other").map((p) => ({ id: p.id as string, label: p.name })),
+                { id: "other", label: "Another app or a spreadsheet" },
+                { id: "fresh", label: "I'm starting fresh" }].map((o) => (
+                <button key={o.id} onClick={() => setSwitchFrom(o.id)} style={{ ...cardStyle(switchFrom === o.id), justifyContent: "center", textAlign: "center" }}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ flex: 1 }} />
+            <PrimaryButton disabled={!switchFrom} onClick={next}>Continue</PrimaryButton>
+          </>
+        )}
+
+        {screen === "welcome" && (
+          <>
+            <div>
+              <p style={eyebrow}>A word from our founder</p>
+              <h1 style={h1}>Welcome to Flow.</h1>
+            </div>
+            {WELCOME_VIDEO ? (
+              <video
+                src={WELCOME_VIDEO}
+                controls
+                autoPlay
+                playsInline
+                style={{ width: "100%", maxHeight: "55dvh", borderRadius: 16, background: "#000", objectFit: "contain" }}
+              />
+            ) : (
+              <div style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: 16, border: `1px dashed ${C.border}`, background: C.card, display: "flex", alignItems: "center", justifyContent: "center", color: C.sub, fontSize: 14 }}>
+                Welcome video goes here
+              </div>
+            )}
+            <div style={{ flex: 1 }} />
+            <PrimaryButton onClick={() => (trial ? next() : finish())}>
+              {trial ? "Continue" : switchFrom && switchFrom !== "fresh" ? "Bring my clients over" : "Go to my dashboard"}
+            </PrimaryButton>
+          </>
         )}
 
         {screen === "trial" && trial && (

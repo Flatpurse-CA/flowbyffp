@@ -20,6 +20,11 @@ export async function startCardCheckout(formData: FormData) {
   const planKey = (BILLABLE.includes(raw as BillablePlanKey) ? raw : "pro") as BillablePlanKey;
   const interval: BillingInterval = formData.get("interval") === "annual" ? "annual" : "monthly";
 
+  // Owners switching from another app land on the importer once the trial starts.
+  const { data: ob } = await admin.from("shops").select("onboarding").eq("id", ctx.shopId).maybeSingle();
+  const from = (ob?.onboarding as { switchFrom?: string } | null)?.switchFrom;
+  const successPath = from && from !== "fresh" ? `/dashboard/migrate?from=${encodeURIComponent(from)}&trial=started` : "/dashboard?trial=started";
+
   const res = await createPlanCheckout({
     admin,
     shopId: ctx.shopId,
@@ -27,7 +32,7 @@ export async function startCardCheckout(formData: FormData) {
     interval,
     claimFounders: true,
     origin: await getRequestOrigin(),
-    successPath: "/dashboard?trial=started",
+    successPath,
     cancelPath: "/signup/card?cancelled=1",
   });
   if (res.error || !res.url) redirect(`/signup/card?error=${encodeURIComponent(res.error ?? "Couldn't open checkout")}`);

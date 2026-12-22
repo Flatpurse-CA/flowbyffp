@@ -23,6 +23,10 @@ export type OnboardingAnswers = {
   leak: "noshows" | "lastminute" | "rebook" | "missed";
   tone: "friendly" | "pro" | "chill";
   goal: "fill" | "time" | "regs";
+  /** Monthly sales target in C$, 0 = not set */
+  goalAmount: number;
+  /** Platform id they are switching from, "fresh" = new to booking software */
+  switchFrom: string;
   planName: string;
 };
 
@@ -130,6 +134,8 @@ export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?
         priceBand: a.priceBand,
         leak: a.leak,
         goal: a.goal,
+        goalAmount: Math.max(0, Math.round(Number(a.goalAmount) || 0)),
+        switchFrom: String(a.switchFrom || "fresh").slice(0, 20),
         planName: a.planName.trim().slice(0, 80),
         completedAt: new Date().toISOString(),
       },

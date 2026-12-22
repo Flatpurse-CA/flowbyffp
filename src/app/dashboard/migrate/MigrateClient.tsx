@@ -42,13 +42,13 @@ function platformName(id: string) {
   return PLATFORMS.find(p => p.id === id)?.name ?? id;
 }
 
-export function MigrateClient({ imports }: { imports: ImportSummary[] }) {
+export function MigrateClient({ imports, initialPlatform = null }: { imports: ImportSummary[]; initialPlatform?: PlatformId | null }) {
   const TZ = useShopTz();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [platform, setPlatform] = useState<PlatformId | null>(null);
+  const [platform, setPlatform] = useState<PlatformId | null>(initialPlatform);
   const [files, setFiles] = useState<LoadedFile[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);

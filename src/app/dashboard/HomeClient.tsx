@@ -110,6 +110,7 @@ type OwnerProps = {
   staffWorking: number;
   monthRevenue: number;
   monthRevenueDeltaPct: number | null;
+  monthGoal?: number;
 };
 type StaffProps = { role: "staff"; todaySchedule: AppointmentRow[] };
 
@@ -252,7 +253,7 @@ function SetupChecklist({ items }: { items: SetupItem[] }) {
 // ─── Owner: live numbers ──────────────────────────────────────────────────────
 function OwnerPopulated(props: OwnerProps) {
   const { autopilot, todayAutopilotRevenue, needsYou, todayBookingsCount, nextAppointmentTime,
-    revenueScheduled, staffWorking, monthRevenue, monthRevenueDeltaPct, todaySchedule } = props;
+    revenueScheduled, staffWorking, monthRevenue, monthRevenueDeltaPct, monthGoal = 0, todaySchedule } = props;
 
   const topNeed = needsYou[0] ?? null;
 
@@ -280,8 +281,10 @@ function OwnerPopulated(props: OwnerProps) {
     },
     {
       title: "Revenue this month", value: fmtPrice(monthRevenue), href: "/dashboard/operations",
-      foot: delta == null ? "No data last month" : `${delta >= 0 ? "+" : ""}${delta}% vs last month`,
-      footTone: delta == null ? undefined : delta >= 0 ? "up" : "down",
+      foot: monthGoal > 0
+        ? `${Math.round((monthRevenue / monthGoal) * 100)}% of ${fmtPrice(monthGoal)} goal`
+        : delta == null ? "No data last month" : `${delta >= 0 ? "+" : ""}${delta}% vs last month`,
+      footTone: monthGoal > 0 ? (monthRevenue >= monthGoal ? "up" : undefined) : delta == null ? undefined : delta >= 0 ? "up" : "down",
     },
   ];
 
