@@ -23,7 +23,7 @@ export async function startCardCheckout(formData: FormData) {
   // Owners switching from another app land on the importer once the trial starts.
   const { data: ob } = await admin.from("shops").select("onboarding").eq("id", ctx.shopId).maybeSingle();
   const from = (ob?.onboarding as { switchFrom?: string } | null)?.switchFrom;
-  const successPath = from && from !== "fresh" ? `/dashboard/migrate?from=${encodeURIComponent(from)}&trial=started` : "/dashboard?trial=started";
+  const successPath = from && from !== "fresh" && from !== "later" ? `/dashboard/migrate?from=${encodeURIComponent(from)}&trial=started` : "/dashboard?trial=started";
 
   const res = await createPlanCheckout({
     admin,

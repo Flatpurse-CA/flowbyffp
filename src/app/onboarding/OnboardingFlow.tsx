@@ -324,8 +324,11 @@ export function OnboardingFlow({
     else setHandle(res.handle ?? null);
   }
 
+  // "fresh" = new to booking software, "later" = will bring clients over later.
+  const switching = Boolean(switchFrom && switchFrom !== "fresh" && switchFrom !== "later");
+
   function finish() {
-    router.push(switchFrom && switchFrom !== "fresh" ? `/dashboard/migrate?from=${switchFrom}` : "/dashboard");
+    router.push(switching ? `/dashboard/migrate?from=${switchFrom}` : "/dashboard");
   }
 
   const stepNo = i >= 1 && i <= QUESTION_STEPS ? i : null;
@@ -744,7 +747,14 @@ export function OnboardingFlow({
               ))}
             </div>
             <div style={{ flex: 1 }} />
-            <PrimaryButton disabled={!switchFrom} onClick={next}>Continue</PrimaryButton>
+            <PrimaryButton disabled={!switchFrom || switchFrom === "later"} onClick={next}>Continue</PrimaryButton>
+            <button
+              type="button"
+              onClick={() => { setSwitchFrom("later"); next(); }}
+              style={{ background: "none", border: "none", color: C.sub, fontSize: 14, fontWeight: 600, padding: "4px 0", cursor: "pointer", alignSelf: "center" }}
+            >
+              I&apos;ll do this later
+            </button>
           </>
         )}
 
@@ -769,7 +779,7 @@ export function OnboardingFlow({
             )}
             <div style={{ flex: 1 }} />
             <PrimaryButton onClick={() => (trial ? next() : finish())}>
-              {trial ? "Continue" : switchFrom && switchFrom !== "fresh" ? "Bring my clients over" : "Go to my dashboard"}
+              {trial ? "Continue" : switching ? "Bring my clients over" : "Go to my dashboard"}
             </PrimaryButton>
           </>
         )}

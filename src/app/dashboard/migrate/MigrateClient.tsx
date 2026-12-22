@@ -148,6 +148,22 @@ export function MigrateClient({ imports, initialPlatform = null }: { imports: Im
         <p style={{ color: "var(--dw35)", fontSize: 13, margin: 0 }}>Bring your clients, services, team and booking history over in a few minutes.</p>
       </div>
 
+      {!result && imports.length === 0 && (
+        <div style={{ ...card, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 320px" }}>
+            <p style={{ color: "var(--dtext)", fontSize: 13.5, fontWeight: 700, margin: "0 0 2px" }}>No export file yet? That&apos;s fine.</p>
+            <p style={{ color: "var(--dw4)", fontSize: 12.5, lineHeight: 1.5, margin: 0 }}>
+              Do it whenever you&apos;re ready. It stays on your setup checklist. Or email your file to{" "}
+              <a href="mailto:support@flatpurse.com?subject=Please%20import%20my%20clients" style={{ color: "var(--dpurple-text)", fontWeight: 600 }}>support@flatpurse.com</a>{" "}
+              and we&apos;ll bring it in for you.
+            </p>
+          </div>
+          <Link href="/dashboard" style={{ padding: "9px 16px", borderRadius: 10, background: "var(--dsurface2)", border: "1px solid var(--dw07)", color: "var(--dtext)", fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap" }}>
+            Do it later
+          </Link>
+        </div>
+      )}
+
       {error && (
         <div style={{ padding: "10px 14px", borderRadius: 10, background: "var(--dsurface2)", border: "1px solid rgb(239,68,68)", color: "var(--dred-text)", fontSize: 12.5 }}>
           {error}
