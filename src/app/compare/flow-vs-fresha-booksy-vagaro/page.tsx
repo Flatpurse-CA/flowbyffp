@@ -16,15 +16,15 @@ const ROWS: [string, string, string, string, string][] = [
   ["Client profiles and history", "Yes (all plans); automatic segments on Pro and up", "Client profiles", "Client profiles", "Client profiles"],
   ["Team: staff profiles and availability", "Yes", "Yes", "Yes, extra users paid", "Yes, priced per calendar"],
   ["Tap to Pay on a phone", "Yes, iPhone or Android, Interac included (all plans)", "Yes, extra fee per tap", "Yes", "Yes (\"Tap to Phone\")"],
-  ["No-show handling", "No-Show Recovery: rebook message about an hour after a miss, plus Last-Minute Slot Filler (Pro and up)", "Deposit and fee protection", "Deposit and fee protection, waitlist", "Not listed"],
-  ["AI Front Desk (answers questions, books appointments)", "Yes (Pro and up)", "Announced, no date", "Beta, US site, by request", "Third-party add-ons"],
-  ["Automatic win-back, rebooking and birthday offers", "AutoPilot (Pro and up)", "Blast messaging", "Email and text marketing", "Text marketing add-on"],
+  ["No-show handling", "No-Show Recovery: rebook message about an hour after a miss (Pro and up), plus Last-Minute Slot Filler (Pro+)", "Deposit and fee protection", "Deposit and fee protection, waitlist", "Not listed"],
+  ["AI Front Desk (answers questions, books appointments)", "Yes (Pro and up)", "Available", "Beta, US site, by request", "Third-party add-ons"],
+  ["Automatic win-back, rebooking and birthday offers", "AutoPilot (Pro+)", "Blast messaging", "Email and text marketing", "Text marketing add-on"],
   ["Daily Brief (morning business summary)", "Yes (Pro and up)", "Not listed", "Not listed", "Not listed"],
   ["AI business coaching", "Flow Coach (Pro+)", "Not listed", "Not listed", "Not listed"],
   ["Business Health Score", "Yes (Pro+)", "Not listed", "Not listed", "Not listed"],
   ["Revenue forecasting", "Yes (Pro+)", "Not listed (\"improved analytics\" announced)", "Not listed", "Not listed"],
   ["Commission on new marketplace clients", "None", "20% of first visit", "30% of first visit with Boost, capped", "None described"],
-  ["Canadian sales tax, CAD pricing, data in Canada", "Yes, all 13 provinces and territories", "Pricing published in USD", "Pricing published in USD", "Pricing published in USD"],
+  ["Canadian sales tax, CAD pricing, data in Canada", "Yes, all 13 provinces and territories", "Not listed", "Pricing published in USD", "Not listed"],
 ];
 
 export default function ComparePage() {

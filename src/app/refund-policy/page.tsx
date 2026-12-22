@@ -10,7 +10,8 @@ const SECTIONS = [
     title: "General Rule: Fees Are Non-Refundable",
     intro: "Except as expressly stated in this policy or required by applicable law, all subscription fees paid to FlatPurse are non-refundable. This applies to:",
     items: [
-      "Monthly and annual plan fees.",
+      "Monthly plan fees.",
+      "Annual plan fees, once 14 days have passed since the annual charge (see Section 3.5).",
       "Fees paid for add-ons, integrations, or upgrades.",
       "Fees for partial billing periods remaining after cancellation.",
     ],
@@ -19,7 +20,7 @@ const SECTIONS = [
   {
     n: "2",
     title: "Founders Beta Participants",
-    body: `Founders Beta participants who activate an annual plan agree to annual billing at the time of sign-up. Annual fees are charged upfront and are non-refundable once the billing period begins, except as required by law.
+    body: `Founders Beta participants who activate an annual plan agree to annual billing at the time of sign-up. Annual fees are charged upfront. You can get a full refund within 14 days of the annual charge (see Section 3.5); after that they are non-refundable, except as required by law.
 
 If FlatPurse discontinues the Founders Beta program or the Service entirely before the end of your annual billing period, we will provide a pro-rated refund for the unused portion of your subscription.`,
   },
@@ -42,6 +43,10 @@ If FlatPurse discontinues the Founders Beta program or the Service entirely befo
       {
         title: "3.4 Consumer Protection Laws",
         body: "Nothing in this policy limits rights you may have under applicable Alberta or Canadian consumer-protection legislation, including, where applicable, Quebec's Consumer Protection Act. Where such laws require a refund, a cancellation right, or different notice periods than those stated in this policy, the applicable law governs and we will comply.",
+      },
+      {
+        title: "3.5 Annual Plans: 14-Day Refund",
+        body: "If you pay for an annual plan, you can get a full refund within 14 days of the annual charge. After that there's no refund, but you keep access until the end of your paid year.",
       },
     ],
   },
@@ -121,7 +126,7 @@ export default function RefundPolicyPage() {
           Refund Policy
         </h1>
         <p style={{ fontSize: 14, color: "rgba(255,255,255,0.35)", margin: 0, lineHeight: 1.7 }}>
-          FlatPurse Flow &nbsp;|&nbsp; Effective Date: June 2026 &nbsp;|&nbsp; Last Updated: August 2026
+          FlatPurse Flow &nbsp;|&nbsp; Effective Date: June 2026 &nbsp;|&nbsp; Last Updated: December 2026
         </p>
         <p style={{ fontSize: 15, color: "rgba(255,255,255,0.5)", lineHeight: 1.8, margin: "28px 0 0", maxWidth: 720 }}>
           This Refund Policy explains when FlatPurse Inc. (&quot;FlatPurse,&quot; &quot;we,&quot; &quot;us&quot;) issues refunds for subscription fees paid for the FlatPurse Flow platform. It is incorporated into and forms part of the FlatPurse Flow Terms of Service. By using the Service, you agree to this policy.

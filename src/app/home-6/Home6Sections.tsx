@@ -55,7 +55,7 @@ export function AutoPilotFlows() {
           ))}
         </div>
         <p className="h6-footnote">
-          AI Front Desk starts on Pro. The full AutoPilot is included in Pro+.{" "}
+          Pro includes AI Front Desk and No-Show Recovery. Pro+ includes all six AutoPilot flows.{" "}
           <Link href="/features">See every feature <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" /></Link>
         </p>
       </section>

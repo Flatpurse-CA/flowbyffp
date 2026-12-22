@@ -77,6 +77,9 @@ export default function FeaturesPage() {
               Six always-on flows handle bookings, reminders, no-shows, and payments, so your calendar
               stays full without you touching your phone.
             </p>
+            <p style={{ fontSize: 15, lineHeight: 1.6, color: "rgba(17,1,41,0.7)", maxWidth: 640, margin: "16px auto 0" }}>
+              Pro includes AI Front Desk and No-Show Recovery. Pro+ includes all six AutoPilot flows.
+            </p>
           </div>
         </div>
       </section>

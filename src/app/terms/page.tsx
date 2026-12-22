@@ -15,7 +15,7 @@ You are responsible for maintaining the confidentiality of your account credenti
   {
     n: "2",
     title: "The Service",
-    body: `FlatPurse Flow is a software-as-a-service platform designed for service businesses. Features include online booking, point-of-sale (POS), website building, marketing automation, AI-assisted tools (including the "Flo" booking assistant), staff commissions, FlowPoints loyalty, memberships, and multi-location management. Specific features depend on your subscription tier.
+    body: `FlatPurse Flow is a software-as-a-service platform designed for service businesses. Features include online booking, point-of-sale (POS), marketing automation, AI-assisted tools (including the "Flo" booking assistant), staff commissions, FlowPoints loyalty, and multi-location management. Specific features depend on your subscription tier.
 
 We may add, modify, or remove features over time. We will not make material reductions to the core functionality of your active paid plan without reasonable notice.`,
   },
@@ -25,7 +25,7 @@ We may add, modify, or remove features over time. We will not make material redu
     subsections: [
       {
         title: "3.1 Plans",
-        body: "FlatPurse Flow is offered in tiers, including a free Basic plan (limited to 50 appointments per month), Pro, Pro+, and Enterprise (custom, per-location pricing for multi-location businesses). Current pricing, features, and limits are described on flatpurse.com and may be updated from time to time.",
+        body: "FlatPurse Flow is offered in four tiers: Starter, Pro, Pro+, and Enterprise (custom, per-location pricing for multi-location businesses). Current pricing, features, and limits are described on flatpurse.com and may be updated from time to time.",
       },
       {
         title: "3.2 Founders Beta and Promotional Programs",
@@ -225,7 +225,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p style={{ fontSize: 14, color: "rgba(255,255,255,0.35)", margin: 0, lineHeight: 1.7 }}>
-          FlatPurse Flow &nbsp;|&nbsp; Effective Date: June 2026 &nbsp;|&nbsp; Last Updated: August 2026
+          FlatPurse Flow &nbsp;|&nbsp; Effective Date: June 2026 &nbsp;|&nbsp; Last Updated: December 2026
         </p>
         <p style={{ fontSize: 15, color: "rgba(255,255,255,0.5)", lineHeight: 1.8, margin: "28px 0 0", maxWidth: 720 }}>
           These Terms of Service (&quot;Terms&quot;) form a binding agreement between you and FlatPurse Inc. (&quot;FlatPurse,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;), a company incorporated in Alberta, Canada, governing your access to and use of the FlatPurse Flow platform, including our website at flatpurse.com, our applications, APIs, and related services (collectively, the &quot;Service&quot;).
