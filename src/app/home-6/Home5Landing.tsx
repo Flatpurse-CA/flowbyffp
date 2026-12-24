@@ -49,19 +49,33 @@ const AudienceContext = createContext<{ audience: Audience; setAudience: (a: Aud
  * the /demo walkthrough page instead of scrolling to a section.
  */
 export function AudienceProvider({ children }: { children: React.ReactNode }) {
-  const [audience, setAudience] = useState<Audience>("owners");
+  const [audience, setAudienceState] = useState<Audience>("owners");
   const [seg, setSeg] = useState<Segment>("salon");
   const router = useRouter();
 
+  const setAudience = (a: Audience) => {
+    // Drop the hash when leaving the Clients view, so a refresh stays on Shop owners
+    if (a === "owners" && window.location.hash) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    setAudienceState(a);
+  };
+
+  // "/#for-clients" shows the Clients view, whether clicked here, opened from
+  // another page or shared. Other hashes (#how, #invite) leave the view alone.
+  useEffect(() => {
+    const syncFromHash = () => {
+      const { hash } = window.location;
+      if (hash === "#for-clients") setAudienceState("clients");
+      else if (!hash) setAudienceState("owners");
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      // Nav "For clients" link flips the page to the Clients view
-      if ((e.target as HTMLElement | null)?.closest?.('a[href="#for-clients"]')) {
-        e.preventDefault();
-        setAudience("clients");
-        window.scrollTo({ top: 0 });
-        return;
-      }
       const link = (e.target as HTMLElement | null)?.closest?.('a[href="#demo"]');
       if (!link) return;
       e.preventDefault();
