@@ -4,6 +4,7 @@ import { JOB_HANDLERS } from "@/lib/jobs";
 import { seedDigestJobs } from "@/lib/digests";
 import { runLifecycleEmails } from "@/lib/lifecycleEmails";
 import { runShortReminders } from "@/lib/reminders";
+import { sendCrawlerReport } from "@/lib/aiCrawlers";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Runs due scheduled jobs (FL-004). Called every 10 minutes by Supabase pg_cron
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
   const hourly = new Date().getUTCMinutes() < 10;
   const seeded = hourly ? await seedDigestJobs() : null;
   const lifecycle = hourly ? await runLifecycleEmails().catch((e) => ({ error: String(e) })) : null;
+  const crawlers = hourly ? await sendCrawlerReport().catch((e) => ({ error: String(e) })) : null;
   const reminders = await runShortReminders().catch((e) => ({ error: String(e) }));
-  return NextResponse.json({ seeded, lifecycle, reminders, ran: await runDueJobs(JOB_HANDLERS) });
+  return NextResponse.json({ crawlers, seeded, lifecycle, reminders, ran: await runDueJobs(JOB_HANDLERS) });
 }

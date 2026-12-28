@@ -21,6 +21,26 @@ export function remainingTrialDays(trialStartedAt: string | null, now = Date.now
   return Math.max(0, Math.floor((ends - now) / DAY_MS));
 }
 
+/** Statuses where Stripe still has a plan for the shop, so a new checkout would be a second one. */
+const LIVE_STATUSES = ["active", "trialing", "past_due", "unpaid", "paused"];
+
+/** A shop with no plan running in Stripe, so it can start one: new, ended or cancelled. */
+export const canStartPlan = (shop: { subscription_status: string | null; trial_override: boolean | null; plan: string | null }) =>
+  !shop.trial_override && shop.plan !== "enterprise" && !LIVE_STATUSES.includes(shop.subscription_status ?? "");
+
+/** Free days a new checkout would give. The card page and Checkout both use this, so they can't disagree. */
+export async function freeDaysLeft(admin: SupabaseClient, shop: { id: string; phone: string | null; subscription_status: string | null; trial_started_at: string | null }): Promise<number> {
+  // A shop that already had a subscription gets no new trial.
+  if (shop.subscription_status) return 0;
+  // One free trial per phone number (FL-023). Card is checked in the webhook.
+  if (shop.phone) {
+    const { count } = await admin.from("shops").select("id", { count: "exact", head: true })
+      .eq("phone", shop.phone).neq("id", shop.id).not("subscription_status", "is", null);
+    if ((count ?? 0) > 0) return 0;
+  }
+  return remainingTrialDays(shop.trial_started_at);
+}
+
 /**
  * Starts Stripe Checkout for a platform subscription with the card collected
  * up front. While the shop still has trial time left, the subscription is
@@ -49,6 +69,16 @@ export async function createPlanCheckout(opts: {
 
   try {
     let customerId = shop.stripe_customer_id as string | null;
+    // One subscription per shop. Stripe is asked, not our copy, so a late webhook
+    // or a second open tab can't lead to paying twice.
+    if (customerId) {
+      const [subs, open] = await Promise.all([
+        stripe().subscriptions.list({ customer: customerId, status: "all", limit: 20 }),
+        stripe().checkout.sessions.list({ customer: customerId, status: "open", limit: 20 }),
+      ]);
+      if (subs.data.some((s) => LIVE_STATUSES.includes(s.status))) return { error: "You already have a plan. Refresh the page, then change it in Settings > Billing." };
+      await Promise.all(open.data.filter((s) => s.mode === "subscription").map((s) => stripe().checkout.sessions.expire(s.id)));
+    }
     if (!customerId) {
       const customer = await stripe().customers.create({ name: shop.name as string, metadata: { shop_id: shopId } });
       customerId = customer.id;
@@ -58,18 +88,9 @@ export async function createPlanCheckout(opts: {
     // Founders keep Founders prices on any plan or interval change. The spot
     // itself is claimed on the first paid invoice (webhook), not here.
     const applyFounders = FOUNDERS_PLANS.includes(planKey) &&
-      (Boolean(shop.is_founder || shop.founder_status) || (opts.claimFounders && await foundersEligible(admin, shop)));
+      (Boolean(shop.is_founder || shop.founder_status) || (opts.claimFounders && !shop.founder_discount_claimed_at && await foundersEligible(admin, shop)));
 
-    // A shop that already paid once (or is mid-subscription) gets no new trial.
-    const everSubscribed = Boolean(shop.subscription_status);
-    // One free trial per phone number (FL-023). Card is checked in the webhook.
-    let phoneUsed = false;
-    if (shop.phone) {
-      const { count } = await admin.from("shops").select("id", { count: "exact", head: true })
-        .eq("phone", shop.phone).neq("id", shopId).not("subscription_status", "is", null);
-      phoneUsed = (count ?? 0) > 0;
-    }
-    const trialDays = everSubscribed || phoneUsed ? 0 : remainingTrialDays(shop.trial_started_at as string | null);
+    const trialDays = await freeDaysLeft(admin, { id: shopId, ...shop } as Parameters<typeof freeDaysLeft>[1]);
 
     // C6/C7 comeback offer: 50% off the first 2 months back (never stacks with Founders).
     const comeback = !applyFounders && inComebackWindow(shop.plan_ended_at as string | null);

@@ -22,11 +22,11 @@ const FAQS = [
   },
   {
     q: "Can I customise the reminder messages AutoPilot sends?",
-    a: "Coming soon: custom message templates. Currently AutoPilot uses proven default copy that converts well. The upgrade to Elite unlocks fully custom templates.",
+    a: "Not yet. Custom message templates are coming soon. For now AutoPilot sends Flow's standard messages with your shop's name in them.",
   },
   {
     q: "How does the no-show recovery flow work?",
-    a: "When a client misses their appointment, AutoPilot automatically sends a follow-up within 30 minutes offering to rebook at the next available slot. On average this recovers ~25% of no-shows.",
+    a: "Mark the visit as a no-show. About an hour after the missed start time, AutoPilot sends the client a message with a link to rebook, and one more a day later if they haven't. It doesn't message anyone between 9pm and 8am. No-Show Recovery is on Pro and Pro+.",
   },
   {
     q: "Is my client data safe?",

@@ -119,7 +119,7 @@ export function PlanForm({ error, foundersSpotsRemaining, unlimited = false, ini
           }}
         >
           <p style={{ color: "#fff", fontSize: 13, fontWeight: 700, margin: 0, lineHeight: 1.5 }}>
-            Founders prices: at least 25% off every plan, locked for life. {foundersSpotsRemaining} of 40 spots left, until January 31.
+            Founders prices: at least 25% off every plan, locked in while you stay subscribed. {foundersSpotsRemaining} of 40 spots left, until January 31.
           </p>
         </div>
       )}

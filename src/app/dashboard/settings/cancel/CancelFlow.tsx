@@ -103,7 +103,7 @@ export function CancelFlow({ data }: { data: CancelContext }) {
             Flow has taken {data.bookings} bookings{data.recovered > 0 ? `, recovered ${money(data.recovered)}` : ""}, and holds {data.clients} client profiles for you.
           </p>
           <p style={p}>If you cancel, your booking page stops taking bookings, AutoPilot stops, and your clients stop getting reminders.</p>
-          {data.isFounder && <p style={{ ...p, color: "var(--dtext)", fontWeight: 700 }}>Cancelling ends your Founders price (25% off forever). It can&apos;t be restored.</p>}
+          {data.isFounder && <p style={{ ...p, color: "var(--dtext)", fontWeight: 700 }}>Cancelling ends your Founders price. It can&apos;t be restored.</p>}
           <button type="button" style={primary} onClick={() => router.push(BILLING)}>Keep my plan</button>
           <button type="button" style={ghost} onClick={() => setStep(1)}>Continue to cancel</button>
         </>

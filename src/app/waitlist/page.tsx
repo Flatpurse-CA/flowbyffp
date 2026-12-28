@@ -14,8 +14,8 @@ const BRAND_PURPLE = "#712AE2";
 
 
 const PERKS = [
-  { icon: <CalendarDays size={22} strokeWidth={1.5} />, iconColor: "#2563eb", iconBg: "rgba(37,99,235,0.08)", title: "Free until launch",               desc: "Full Pro+ access during beta. No card on file. Cancel anytime. Use it like it's yours, because it is." },
-  { icon: <Lock size={22} strokeWidth={1.5} />,         iconColor: "#712AE2", iconBg: "rgba(113,42,226,0.08)", title: "40% off",                 desc: "Auto-enrollment in Founders 40. 40% off subscription for your first 12 months, then 25% off for as long as your account stays open." },
+  { icon: <CalendarDays size={22} strokeWidth={1.5} />, iconColor: "#2563eb", iconBg: "rgba(37,99,235,0.08)", title: "14 days of Pro+ free",            desc: "Card required to start. Nothing is charged before day 14. Cancel before then and you pay nothing." },
+  { icon: <Lock size={22} strokeWidth={1.5} />,         iconColor: "#712AE2", iconBg: "rgba(113,42,226,0.08)", title: "Founders pricing",        desc: "At least 25% off every plan for the first 40 businesses, locked in for as long as you stay subscribed." },
   { icon: <Users size={22} strokeWidth={1.5} />,        iconColor: "#16a34a", iconBg: "rgba(22,163,74,0.08)",  title: "Free white-glove migration",      desc: "Coming from Booksy, Vagaro, Fresha, GlossGenius, or Square? We import your clients, history, and service menu. Live in 48 hours." },
   { icon: <MessageSquare size={22} strokeWidth={1.5} />, iconColor: "#f59e0b", iconBg: "rgba(245,158,11,0.08)", title: "Direct text line to founders",   desc: "Text George & Maxwell directly. Real Edmonton phone number. We answer because the product is ours and your feedback shapes it." },
 ];
@@ -24,10 +24,10 @@ const PERKS = [
 const FAQS = [
   { n: "01", q: "What's actually included in beta access?",                        a: "Full Pro+ access while beta runs: booking, POS, CRM, AI marketing, AI upsell, commission tracking, retail inventory, recurring memberships, and analytics. The whole stack. No feature gates. Beta runs roughly 6 weeks from the day we open the first cohort." },
   { n: "02", q: "Do I need a card to start?",                                      a: "Yes. You won't be charged until day 14. Cancel before then and you pay nothing." },
-  { n: "03", q: "How does the 40% off forever offer actually work?",               a: "When beta ends and you enter a card, your subscription kicks off at 40% off for 12 months. Then at month 13, it automatically becomes 25% off forever, as long as your account stays open. Cancel later and come back? You'd pay standard price. That's why staying enrolled is the deal." },
+  { n: "03", q: "How does Founders pricing work?",                                 a: "The first 40 businesses pay a fixed Founders price: C$29 for Starter, C$66 for Pro or C$139 for Pro+ a month, before tax. It stays the same for as long as you stay subscribed. If you cancel and come back later, you pay the standard price." },
   { n: "04", q: "What if I'm currently locked into Booksy / Vagaro / Fresha?",    a: "We'll migrate everything for you: clients, appointment history, service menu, notes (where supported), and product inventory. Most shops are live on FlatPurse Flow within 48 hours. No second register. No data abandoned." },
   { n: "05", q: "Why only 40 beta spots?",                                         a: "Because we're two people and we want to talk to every beta member directly. 40 is the number where we can run real onboarding calls, get real feedback, and ship real fixes in the same week. Past 40, we lose that." },
-  { n: "06", q: "What happens after the 40 beta spots fill?",                      a: "The Founder Beta program closes permanently once the first 40 businesses join; there is no second wave. Founder Beta members get 40% off their first 12 months and 25% off for life after that, as long as they keep an active subscription. Cancel and come back later? You lose the Founder pricing permanently. Every business that joins after launch pays standard FlatPurse Flow pricing, no exceptions." },
+  { n: "06", q: "What happens after the 40 beta spots fill?",                      a: "The Founder Beta program closes permanently once the first 40 businesses join; there is no second wave. Founder Beta members keep at least 25% off for as long as they stay subscribed. Cancel and come back later? You lose the Founder pricing permanently. Every business that joins after launch pays standard FlatPurse Flow pricing, no exceptions." },
   { n: "07", q: "Are you really based in Edmonton?",                               a: "Yes. Edmonton, Alberta. CAD pricing, no FX, real Canadian phone support, Interac e-Transfer for booking deposits. GlossGenius, Mangomint, and Boulevard all price in USD and quietly charge Canadian operators ~1.37×. That's not a feature gap. That's our wedge." },
 ];
 
@@ -177,7 +177,7 @@ export default function WaitlistPage() {
           maxWidth: 800,
           position: "relative", zIndex: 1,
         }}>
-          {"Get 40% off.".split("").map((char, i) => (
+          {"Get 25% off.".split("").map((char, i) => (
             <span key={i} className="blur-drop" style={{
               display: "inline-block",
               animationDelay: `${0.92 + i * 0.035}s`,
@@ -197,7 +197,7 @@ export default function WaitlistPage() {
           maxWidth: 680,
           position: "relative", zIndex: 1,
         }}>
-          {"Join the FlatPurse Flow Founder Beta and receive 40% off any plan for your first 12 months, plus 25% off for as long as you remain an active customer. Limited to the first 40 businesses.".split(" ").map((word, i) => (
+          {"Join the FlatPurse Flow Founder Beta and get at least 25% off any plan, locked in for as long as you stay subscribed. Limited to the first 40 businesses.".split(" ").map((word, i) => (
             <span key={i} className="blur-drop" style={{
               display: "inline-block",
               animationDelay: `${0.72 + i * 0.06}s`,

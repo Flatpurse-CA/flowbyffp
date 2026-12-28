@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getOnboardingContext } from "@/lib/onboarding";
 import { OnboardingShell } from "@/components/OnboardingShell";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getFoundersSpotsLeft } from "@/lib/founders";
 import { PlanForm } from "./PlanForm";
 
 export default async function PlanPage({
@@ -15,8 +16,8 @@ export default async function PlanPage({
   if (!ctx && !preview) redirect("/signup");
 
   const admin = createAdminClient();
-  const [{ data: founders }, { data: authUser }] = await Promise.all([
-    admin.from("founders_program").select("spots_remaining").eq("id", true).maybeSingle(),
+  const [founders, { data: authUser }] = await Promise.all([
+    getFoundersSpotsLeft(admin),
     ctx ? admin.auth.admin.getUserById(ctx.userId) : Promise.resolve({ data: { user: null } }),
   ]);
   const picked = (await cookies()).get("fp_plan")?.value;
@@ -25,7 +26,7 @@ export default async function PlanPage({
 
   return (
     <OnboardingShell>
-      <PlanForm error={error} foundersSpotsRemaining={founders?.spots_remaining ?? 0} unlimited={unlimited} initialPlan={initialPlan} />
+      <PlanForm error={error} foundersSpotsRemaining={founders ?? 0} unlimited={unlimited} initialPlan={initialPlan} />
     </OnboardingShell>
   );
 }

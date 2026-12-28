@@ -14,6 +14,7 @@ import { MessagesReview } from "./MessagesReview";
 import { messagesToReview } from "@/lib/dashboard/defaults";
 import { PlanStatusBanner } from "./PlanStatusBanner";
 import { TodayCache } from "./TodayCache";
+import { reactivate } from "@/app/signup/card/actions";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getAuthUser();
@@ -82,22 +83,29 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   if (ctx.accessStatus === "inactive") {
+    const { data: ended } = await createAdminClient().from("shops").select("subscription_status").eq("id", ctx.shopId).maybeSingle();
+    const owes = ["unpaid", "paused"].includes((ended?.subscription_status as string | null) ?? "");
+    const blockedTitle = owes ? "Your account is paused" : ended?.subscription_status === "canceled" ? "Your plan has ended" : "Your trial has ended";
     return (
       <div style={{ display: "flex", minHeight: "100vh", alignItems: "center", justifyContent: "center", background: "var(--dring)", padding: "0 24px" }}>
         <div style={{ maxWidth: 420, textAlign: "center" }}>
           <h1 style={{ color: "var(--dtext)", fontSize: 19, fontWeight: 800, margin: "0 0 10px", letterSpacing: "-0.02em" }}>
-            Your trial has ended
+            {blockedTitle}
           </h1>
           <p style={{ color: "var(--dw45)", fontSize: 13.5, lineHeight: 1.6, margin: "0 0 24px" }}>
-            Your data is safe and nothing has been deleted. Add a card to pick up right where you left off.
+            Your data is safe and nothing has been deleted. {ctx.role === "owner" ? (owes ? "Pay your last bill to switch everything back on." : "Choose a plan to pick up right where you left off.") : "Ask your shop owner to switch Flow back on."}
           </p>
-          <Link href="/dashboard/settings?tab=Billing" style={{
-            display: "inline-flex", alignItems: "center", justifyContent: "center",
-            padding: "12px 24px", background: "#712AE2", color: "#fff",
-            fontSize: 14, fontWeight: 700, borderRadius: 10, textDecoration: "none",
-          }}>
-            Add a card
-          </Link>
+          {ctx.role === "owner" && (
+            <form action={reactivate}>
+              <button type="submit" style={{
+                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                padding: "12px 24px", background: "#712AE2", color: "#fff", border: "none", cursor: "pointer",
+                fontSize: 14, fontWeight: 700, borderRadius: 10,
+              }}>
+                {owes ? "Pay now" : "Choose a plan"}
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );

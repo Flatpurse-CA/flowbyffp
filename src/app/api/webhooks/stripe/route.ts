@@ -191,6 +191,12 @@ export async function POST(req: Request) {
       })
       .eq("stripe_customer_id", customerId);
 
+    // Founders prices last while subscribed. The spot stays used and can't be claimed again.
+    if (canceled) {
+      await admin.from("shops").update({ is_founder: false, founder_status: null })
+        .eq("stripe_customer_id", customerId).eq("founder_status", "claimed");
+    }
+
     // Comped (Unlimited) shops keep their admin-granted plan when an old
     // subscription ends; everyone else drops back to Starter.
     if (canceled) {

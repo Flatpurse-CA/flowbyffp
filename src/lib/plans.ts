@@ -148,7 +148,7 @@ export const PLANS: Plan[] = [
     description: "Everything in Pro+, applied per location, with volume-discounted pricing and a dedicated SLA.",
     monthlyPrice: null,
     annualPrice: null,
-    priceLabel: "Custom — talk to us",
+    priceLabel: "Custom, talk to us",
     features: [
       "Everything in Pro+",
       "Multi-location dashboard",
@@ -240,7 +240,7 @@ export function getStripePriceId(key: BillablePlanKey, interval: BillingInterval
 }
 
 /**
- * FL-022: Founders prices, locked for life (Nov 19 pricing spec). Separate
+ * FL-022: Founders prices, fixed while subscribed (Nov 19 pricing spec). Separate
  * Stripe Prices, applied automatically, no code. Pro and Pro+ amounts must match
  * the spec; change them here and in scripts/stripe-setup-billing.js together.
  */
