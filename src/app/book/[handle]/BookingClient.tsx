@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { loadStripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
-import { getAvailableSlots, createPublicBooking, startNewCardSetup, getAmountDue, payWithSavedCard, submitReview, deleteReview, getMyReferralLink } from "./actions";
+import { getAvailableSlots, createPublicBooking, startNewCardSetup, getAmountDue, getPaymentPreview, payWithSavedCard, recordApprovedPayment, submitReview, deleteReview, getMyReferralLink } from "./actions";
 import { customerLogin, customerSignup } from "../../customer/actions";
 import { listMyPaymentMethods, type SavedCard } from "../../customer/account/actions";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -208,8 +208,9 @@ export function BookingClient({ shop, services, staff, businessHours, initialCus
     if (res.error) { setBookingError(res.error); setBooking(false); return; }
     setDiscount(res.discount ?? 0);
 
-    if (shop.stripeConnected && res.appointmentId) {
-      setAppointmentId(res.appointmentId);
+    if (res.appointmentId) setAppointmentId(res.appointmentId);
+    const due = shop.stripeConnected && res.appointmentId ? await getAmountDue({ appointmentId: res.appointmentId }) : null;
+    if (due && due.kind !== "none" && res.appointmentId) {
       const cards = await listMyPaymentMethods();
       setSavedCards(cards);
       if (cards.length === 0) {
@@ -588,7 +589,7 @@ export function BookingClient({ shop, services, staff, businessHours, initialCus
             )}
             {step === "confirm" && customer && (
               <ConfirmStep
-                tz={shop.tz}
+                shopId={shop.id} tz={shop.tz}
                 service={service} staffName={staffId === "any" ? "Anyone available" : staff.find(s => s.id === staffId)?.full_name ?? "Anyone available"}
                 time={time!} customer={customer} notes={notes} setNotes={setNotes} mobile={shop.mobile} address={address} setAddress={setAddress} postal={postal} setPostal={setPostal}
                 error={bookingError} submitting={booking} stripeConnected={shop.stripeConnected} policyLine={policyText(shop.policy, service?.price ?? 0)}
@@ -789,13 +790,21 @@ function AccountStep({ onBack, onAuthed }: { onBack: () => void; onAuthed: (c: C
 
 // ─── Step: confirm ──────────────────────────────────────────────────────────────
 
-function ConfirmStep({ tz, service, staffName, time, customer, notes, setNotes, mobile, address, setAddress, postal, setPostal, error, submitting, stripeConnected, policyLine, onBack, onConfirm }: {
-  tz: string; service: Service; staffName: string; time: string; customer: Customer;
+function ConfirmStep({ shopId, tz, service, staffName, time, customer, notes, setNotes, mobile, address, setAddress, postal, setPostal, error, submitting, stripeConnected, policyLine, onBack, onConfirm }: {
+  shopId: string; tz: string; service: Service; staffName: string; time: string; customer: Customer;
   notes: string; setNotes: (v: string) => void;
   mobile: { enabled: boolean; fee: number }; address: string; setAddress: (v: string) => void; postal: string; setPostal: (v: string) => void;
   error: string | null; submitting: boolean; stripeConnected: boolean; policyLine: string;
   onBack: () => void; onConfirm: () => void;
 }) {
+  const [today, setToday] = useState<{ kind: "deposit" | "full" | "none"; amount: number } | null>(null);
+  useEffect(() => {
+    if (!stripeConnected) return;
+    let off = false;
+    getPaymentPreview({ shopId, serviceId: service.id }).then((r) => { if (!off) setToday(r); }).catch(() => {});
+    return () => { off = true; };
+  }, [stripeConnected, shopId, service.id]);
+  const paysNow = stripeConnected && today?.kind !== "none";
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <button onClick={onBack} style={{ background: "none", border: "none", display: "flex", alignItems: "center", gap: 6, color: ACCENT, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0 }}>
@@ -835,7 +844,10 @@ function ConfirmStep({ tz, service, staffName, time, customer, notes, setNotes, 
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "10px", background: "var(--cust-fill)", borderRadius: 10 }}>
         <span style={{ color: "var(--cust-text-sub)", fontSize: 12 }}>
-          {stripeConnected ? "You'll pay on the next step." : "No payment required, the shop will confirm your booking."}
+          {!stripeConnected ? "No payment required, the shop will confirm your booking."
+            : today?.kind === "deposit" ? `A C$${today.amount.toFixed(2)} deposit is due on the next step. You pay the rest at your visit.`
+            : today?.kind === "none" ? "Nothing to pay today. You pay at your visit."
+            : "You'll pay on the next step."}
         </span>
       </div>
 
@@ -847,7 +859,7 @@ function ConfirmStep({ tz, service, staffName, time, customer, notes, setNotes, 
         fontSize: 15, fontWeight: 800, cursor: submitting ? "default" : "pointer",
         display: "flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: submitting ? 0.6 : 1,
       }}>
-        {submitting ? "Booking…" : stripeConnected ? "Continue to payment" : "Request booking"}
+        {submitting ? "Booking…" : paysNow ? "Continue to payment" : "Request booking"}
       </button>
     </div>
   );
@@ -865,15 +877,15 @@ function PayStep({ service, appointmentId, savedCards, initialClientSecret, init
   const [loadingIntent, setLoadingIntent] = useState(false);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(initialError);
-  const [amountDue, setAmountDue] = useState<{ amount: number; taxLabel: string } | null>(null);
+  const [amountDue, setAmountDue] = useState<{ amount: number; taxLabel: string; deposit: boolean } | null>(null);
 
   useEffect(() => {
     if (!appointmentId) return;
     let cancelled = false;
-    getAmountDue({ appointmentId, depositOnly: false }).then(res => {
+    getAmountDue({ appointmentId }).then(res => {
       if (cancelled || res.amount == null) return;
       const taxLabel = res.tax?.lines.length ? res.tax.lines.map(l => `${l.label} C$${l.amount.toFixed(2)}`).join(" + ") : "";
-      setAmountDue({ amount: res.amount, taxLabel });
+      setAmountDue({ amount: res.amount, taxLabel, deposit: res.kind === "deposit" });
     });
     return () => { cancelled = true; };
   }, [appointmentId]);
@@ -893,10 +905,11 @@ function PayStep({ service, appointmentId, savedCards, initialClientSecret, init
     if (!appointmentId) return;
     setPayingId(paymentMethodId);
     setError(null);
-    const res = await payWithSavedCard({ appointmentId, paymentMethodId, depositOnly: false });
+    const res = await payWithSavedCard({ appointmentId, paymentMethodId });
     if (res.success) { onPaid(); return; }
     if (res.requiresActionClientSecret && res.stripeAccount) {
       const confirmError = await confirmOnShopAccount(res.requiresActionClientSecret, res.stripeAccount);
+      if (!confirmError) await recordApprovedPayment({ appointmentId, clientSecret: res.requiresActionClientSecret });
       setPayingId(null);
       if (confirmError) { setError(confirmError); return; }
       onPaid();
@@ -912,10 +925,11 @@ function PayStep({ service, appointmentId, savedCards, initialClientSecret, init
         <ChevronLeft size={16} /> Back
       </button>
       <div>
-        <h2 style={{ color: "var(--cust-text)", fontSize: 20, fontWeight: 800, margin: "0 0 2px" }}>Pay for your booking</h2>
+        <h2 style={{ color: "var(--cust-text)", fontSize: 20, fontWeight: 800, margin: "0 0 2px" }}>{amountDue?.deposit ? "Pay your deposit" : "Pay for your booking"}</h2>
         <p style={{ color: "var(--cust-text-sub)", fontSize: 14, margin: 0 }}>
           {service.name} · {amountDue ? `C$${amountDue.amount.toFixed(2)}` : `C$${service.price}`}
         </p>
+        {amountDue?.deposit && <p style={{ color: "var(--cust-text-faint)", fontSize: 12.5, margin: "2px 0 0" }}>This comes off your bill. You pay the rest at your visit.</p>}
         {amountDue?.taxLabel && <p style={{ color: "var(--cust-text-faint)", fontSize: 12.5, margin: "2px 0 0" }}>Includes {amountDue.taxLabel}</p>}
       </div>
 
@@ -983,9 +997,10 @@ function PayForm({ appointmentId, onPaid }: { appointmentId: string | null; onPa
       return;
     }
     const paymentMethodId = typeof setupIntent.payment_method === "string" ? setupIntent.payment_method : setupIntent.payment_method.id;
-    const res = await payWithSavedCard({ appointmentId, paymentMethodId, depositOnly: false });
+    const res = await payWithSavedCard({ appointmentId, paymentMethodId });
     if (res.requiresActionClientSecret && res.stripeAccount) {
       const confirmError = await confirmOnShopAccount(res.requiresActionClientSecret, res.stripeAccount);
+      if (!confirmError) await recordApprovedPayment({ appointmentId, clientSecret: res.requiresActionClientSecret });
       setSubmitting(false);
       if (confirmError) { setError(confirmError); return; }
       onPaid();

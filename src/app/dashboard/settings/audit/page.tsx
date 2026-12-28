@@ -8,6 +8,8 @@ const LABELS: Record<string, string> = {
   refund: "Refund issued", policy_saved: "Booking policy changed", data_export: "Client data exported",
   no_show_fee: "No-show fee charged", plan_cancel: "Plan cancelled", plan_pause: "Plan paused",
   staff_archived: "Team member removed", resource_deleted: "Room/equipment deleted", account_deletion: "Account deletion scheduled",
+  feature_on: "Feature turned on", feature_off: "Feature turned off", deposit_changed: "Deposit setting changed", tips_changed: "Tip buttons changed",
+  messages_reviewed: "Automatic messages checked", trial_plan_chosen: "Plan chosen for after the trial",
   support_view: "FlatPurse support viewed your account (read-only)",
 };
 

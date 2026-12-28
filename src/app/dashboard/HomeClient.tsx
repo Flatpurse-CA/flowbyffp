@@ -99,6 +99,7 @@ const NEED_ICON: Record<NeedsYouCard["kind"], LucideIcon> = {
 type OwnerProps = {
   role: "owner";
   everBooked: boolean;
+  recoveredThisMonth: number;
   setup: SetupItem[];
   todaySchedule: AppointmentRow[];
   autopilot: AutopilotState;
@@ -208,14 +209,14 @@ function EmptyState() {
       <section className="fd-band">
         <div className="fd-band-main">
           <p className="fd-band-status"><PulseRing color="#6ee7b7" size={9} /> AutoPilot is watching</p>
-          <p className="fd-band-value">C$0 <small>recovered so far</small></p>
+          <p className="fd-band-value">Ready to go <small>revenue recovered this month shows here</small></p>
         </div>
-        <p className="fd-band-note">Starts recovering revenue automatically the moment your first booking comes in.</p>
+        <p className="fd-band-note">AutoPilot starts working when your first booking comes in.</p>
         <Link href="/dashboard/autopilot" className="fd-band-btn">
           Open AutoPilot <ArrowUpRight size={16} strokeWidth={2.2} />
         </Link>
       </section>
-
+      <ScheduleCard title="Today's schedule" schedule={[]} emptyText="Share your booking link or add a booking to fill today." showNew />
     </>
   );
 }
@@ -252,7 +253,7 @@ function SetupChecklist({ items }: { items: SetupItem[] }) {
 
 // ─── Owner: live numbers ──────────────────────────────────────────────────────
 function OwnerPopulated(props: OwnerProps) {
-  const { autopilot, todayAutopilotRevenue, needsYou, todayBookingsCount, nextAppointmentTime,
+  const { autopilot, todayAutopilotRevenue, recoveredThisMonth, needsYou, todayBookingsCount, nextAppointmentTime,
     revenueScheduled, staffWorking, monthRevenue, monthRevenueDeltaPct, monthGoal = 0, todaySchedule } = props;
 
   const topNeed = needsYou[0] ?? null;
@@ -300,7 +301,7 @@ function OwnerPopulated(props: OwnerProps) {
         <div className="fd-band-main">
           <p className="fd-band-status"><PulseRing color="#6ee7b7" size={9} /> AutoPilot is on</p>
           <p className="fd-band-value">
-            <span>C$<AnimCount target={Math.round(autopilot.totals.revenue)} /></span>
+            <span>C$<AnimCount target={Math.round(recoveredThisMonth)} /></span>
             <small>recovered this month</small>
           </p>
         </div>

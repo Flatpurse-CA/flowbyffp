@@ -19,7 +19,7 @@ const REASONS: [CancelReason, string][] = [
   ["other", "Other"],
 ];
 const TOOLS = ["Fresha", "Vagaro", "Square Appointments", "GlossGenius", "Booksy", "Jane", "Other"];
-const BILLING = "/dashboard/settings?tab=billing";
+const BILLING = "/dashboard/settings?tab=Billing";
 
 const card: React.CSSProperties = { width: "100%", maxWidth: 520, margin: "40px auto", padding: "0 16px", display: "flex", flexDirection: "column", gap: 16 };
 const h: React.CSSProperties = { color: "var(--dtext)", fontSize: 22, fontWeight: 800, margin: 0 };

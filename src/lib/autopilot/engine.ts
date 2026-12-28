@@ -8,6 +8,8 @@ import { toE164 } from "@/lib/phone";
 import { sendAutopilotEmail } from "@/lib/resend";
 import { SITE_URL } from "@/lib/seo/facts";
 import { createOffer } from "@/lib/autopilot/offers";
+import { optedOutEmails } from "@/lib/unsubscribe";
+import { MESSAGES } from "@/lib/autopilot/messages";
 
 // AutoPilot: the five outbound flows (AI Front Desk is event-driven, see
 // lib/dashboard/frontdesk.ts). Runs on a schedule. Every send is claimed in
@@ -50,7 +52,6 @@ export type AutopilotRunResult = { shops: number; sent: number; failed: number; 
 const ACTIVE = new Set(["confirmed", "pending", "deposit"]);
 const keyOf = (email: string | null, phone: string | null, name: string) =>
   (email?.trim().toLowerCase()) || (phone?.replace(/\D/g, "")) || name.trim().toLowerCase();
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
 
 /** CASL: commercial texts carry the business name and a working opt-out. */
 export function smsText(shopName: string, text: string, bookingUrl: string, commercial: boolean) {
@@ -170,6 +171,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
     const { data } = await admin.from("sms_opt_outs").select("phone").in("phone", phones.slice(i, i + 500));
     for (const r of data ?? []) optedOut.add(r.phone as string);
   }
+  const unsubscribed = await optedOutEmails(admin, shop.id);
   const approvalUntil = shop.autopilot_approval_until ?? new Date(new Date(shop.created_at).getTime() + 14 * DAY).toISOString();
   const askFirst = now.getTime() < new Date(approvalUntil).getTime();
 
@@ -198,7 +200,8 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
     }
     const phone = toE164(to.phone);
     const canSms = Boolean(phone) && twilioConfigured() && !optedOut.has(phone!);
-    if (!canSms && !to.email) return false;
+    const email = to.email && !unsubscribed.has(to.email.trim().toLowerCase()) ? to.email : null;
+    if (!canSms && !email) return false;
 
     // Claim first: the unique index rejects a second claim for the same key.
     const { data: claim, error } = await admin.from("autopilot_events").insert({
@@ -225,8 +228,8 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
 
     let ok = false;
     if (canSms) ok = !(await sendShopSms(shop.id, phone!, smsText(shop.name, msg.text, link, commercial), { marketing: commercial, automated: true, kind: `autopilot.${flow}` })).error;
-    if (to.email) {
-      const r = await sendAutopilotEmail(to.email, { shopName: shop.name, subject: msg.subject, text: msg.text, ctaLabel: msg.cta, ctaUrl: link });
+    if (email) {
+      const r = await sendAutopilotEmail(email, { shopId: shop.id, shopName: shop.name, subject: msg.subject, text: msg.text, ctaLabel: msg.cta, ctaUrl: link });
       ok = ok || !r.error;
     }
     if (!ok) await admin.from("autopilot_events").update({ outcome: "failed" }).eq("id", claim.id);
@@ -236,30 +239,24 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
   const who = (a: { client_name: string; client_email: string | null; client_phone: string | null }) =>
     ({ name: a.client_name, email: a.client_email, phone: a.client_phone });
 
-  // 1. No-Show Recovery: an hour after a booking is marked no-show (within 2 days).
+  // 1. No-Show Recovery: an hour after the missed start time, once staff mark the
+  // no-show. The 10 minutes after marking leave time to undo a mistake.
   if (shop.noshow_recovery_enabled) {
     for (const a of appts) {
       if (a.status !== "no_show" || !a.updated_at) continue;
       const markedAgo = nowMs - new Date(a.updated_at).getTime();
-      if (markedAgo < HOUR || markedAgo > 3 * DAY) continue;
+      const missedAgo = nowMs - new Date(a.starts_at).getTime();
+      if (missedAgo < HOUR || markedAgo < 10 * 60_000 || markedAgo > 3 * DAY) continue;
       const k = keyOf(a.client_email, a.client_phone, a.client_name);
       if (upcoming.has(k) || touched.has(k)) continue; // already rebooked / messaged this run
       if (markedAgo < DAY) {
-        await send("noshow", `appt:${a.id}`, who(a), {
-          subject: `We missed you at ${shop.name}`,
-          text: `Hi ${firstName(a.client_name)}, we missed you at ${shop.name} today. Want to pick another time for your ${a.service_name}? Book here:`,
-          cta: "Rebook now",
-        }, a.id);
+        await send("noshow", `appt:${a.id}`, who(a), MESSAGES.noshow({ name: a.client_name, shop: shop.name, service: a.service_name }), a.id);
       } else {
         // One follow-up a day later, only if the first message went out.
         const { count } = await admin.from("autopilot_events").select("id", { count: "exact", head: true })
           .eq("shop_id", shop.id).eq("dedupe_key", `appt:${a.id}`).eq("outcome", "sent");
         if (!count) continue;
-        await send("noshow", `appt:${a.id}:2`, who(a), {
-          subject: `Still want to rebook at ${shop.name}?`,
-          text: `Hi ${firstName(a.client_name)}, just checking in. ${shop.name} still has times open for your ${a.service_name}:`,
-          cta: "Pick a time",
-        }, a.id);
+        await send("noshow", `appt:${a.id}:2`, who(a), MESSAGES.noshowFollowUp({ name: a.client_name, shop: shop.name, service: a.service_name }), a.id);
       }
     }
   }
@@ -285,11 +282,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
         .sort((x, y) => affinity(y.key) - affinity(x.key) || overdueScore(y) - overdueScore(x))
         .slice(0, room);
       for (const c of candidates) {
-        await send("filler", `slot:${a.id}:${c.key}`, c, {
-          subject: `A spot just opened at ${shop.name}`,
-          text: `Hi ${firstName(c.name)}, a ${a.service_name} spot just opened at ${shop.name} for ${fmtWhen(a.starts_at, shop.timezone ?? TZ)}. First to book gets it:`,
-          cta: "Grab this spot",
-        }, a.id);
+        await send("filler", `slot:${a.id}:${c.key}`, c, MESSAGES.filler({ name: c.name, shop: shop.name, service: a.service_name, when: fmtWhen(a.starts_at, shop.timezone ?? TZ) }), a.id);
       }
     }
   }
@@ -301,11 +294,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
       const due = Math.round(c.avgIntervalDays);
       if (c.daysSinceLastVisit < due || c.daysSinceLastVisit > due + 14) continue;
       if (upcoming.has(c.key) || touched.has(c.key) || cooled.has(c.key)) continue;
-      await send("reminders", `rebook:${c.key}:${c.lastVisitAt.slice(0, 10)}`, c, {
-        subject: `Time for your next visit at ${shop.name}?`,
-        text: `Hi ${firstName(c.name)}, it's been about ${c.daysSinceLastVisit} days since your last visit to ${shop.name}. Ready to book your next one?`,
-        cta: "Book my next visit",
-      });
+      await send("reminders", `rebook:${c.key}:${c.lastVisitAt.slice(0, 10)}`, c, MESSAGES.rebooking({ name: c.name, shop: shop.name, days: c.daysSinceLastVisit }));
     }
   }
 
@@ -316,11 +305,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
       if (c.daysSinceLastVisit == null || c.daysSinceLastVisit < 30 || c.daysSinceLastVisit > 120 || !c.lastVisitAt) continue;
       if (upcoming.has(c.key) || touched.has(c.key) || cooled.has(c.key)) continue;
       await send("winback", `winback:${c.key}:${c.lastVisitAt.slice(0, 10)}`, c, {
-        subject: `We miss you at ${shop.name}`,
-        text: winbackPct > 0
-          ? `Hi ${firstName(c.name)}, it's been a while since we saw you at ${shop.name}. Come back in the next 14 days and get ${winbackPct}% off your visit, applied automatically:`
-          : `Hi ${firstName(c.name)}, it's been a while since we saw you at ${shop.name}. We'd love to have you back. Book a time that works for you:`,
-        cta: "Book a visit",
+        ...MESSAGES.winback({ name: c.name, shop: shop.name, pct: winbackPct }),
         offer: { flow: "winback", pct: winbackPct },
       });
     }
@@ -339,11 +324,7 @@ async function runShop(admin: ReturnType<typeof createAdminClient>, shop: Shop, 
       const k = keyOf(to.email, to.phone, to.name);
       if (touched.has(k)) continue;
       await send("birthday", `bday:${b.id}:${year}`, to, {
-        subject: `Happy early birthday from ${shop.name}`,
-        text: bdayPct > 0
-          ? `Happy early birthday, ${firstName(to.name)}! Enjoy ${bdayPct}% off at ${shop.name} this month, applied automatically when you book:`
-          : `Happy early birthday, ${firstName(to.name)}! Everyone at ${shop.name} hopes it's a great one. Treat yourself to a visit:`,
-        cta: "Book a treat",
+        ...MESSAGES.birthday({ name: to.name, shop: shop.name, pct: bdayPct }),
         offer: { flow: "birthday", pct: bdayPct },
       });
     }

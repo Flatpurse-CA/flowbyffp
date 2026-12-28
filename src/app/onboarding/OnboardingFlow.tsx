@@ -11,11 +11,11 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  CreditCard,
   Droplets,
   Hand,
   HeartPulse,
   LogOut,
-  MessageCircle,
   MoreHorizontal,
   PhoneMissed,
   RefreshCw,
@@ -23,12 +23,13 @@ import {
   Sparkles,
   UserX,
   X,
-  Zap,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { logout } from "@/app/dashboard/actions";
 import { startCardCheckout } from "@/app/signup/card/actions";
-import { completeOnboarding, saveAlertsChoice, type OnboardingAnswers } from "./actions";
+import { completeOnboarding, saveAlertsChoice, saveDefaults, saveReaderChoice, type OnboardingAnswers } from "./actions";
+import { ONBOARDING_ROWS, SmartDefaultRow } from "@/components/SmartDefaultRow";
+import { DEFAULT_GROUPS, SMART_DEFAULTS, type DefaultKey } from "@/lib/smartDefaults";
 
 // ─── Tokens (shared auth/onboarding theme, works in light and dark) ──────────
 
@@ -234,9 +235,9 @@ const BUILD_STEPS = [
 const QUESTION_STEPS = 10;
 type Screen =
   | "first" | "business" | "name" | "services" | "team" | "hours" | "switch" | "leak" | "fix" | "tone" | "goal" | "welcome"
-  | "building" | "result" | "booking" | "firstwin" | "alerts" | "trial";
+  | "building" | "result" | "defaults" | "reader" | "booking" | "firstwin" | "alerts" | "trial";
 
-const ORDER: Screen[] = ["first", "business", "name", "services", "team", "hours", "switch", "leak", "fix", "tone", "goal", "building", "result", "booking", "firstwin", "alerts", "welcome", "trial"];
+const ORDER: Screen[] = ["first", "business", "name", "services", "team", "hours", "switch", "leak", "fix", "tone", "goal", "building", "result", "defaults", "reader", "booking", "firstwin", "alerts", "welcome", "trial"];
 
 // Founder welcome video, shown before the dashboard. Screen is skipped when unset.
 const WELCOME_VIDEO = process.env.NEXT_PUBLIC_WELCOME_VIDEO_URL ?? "";
@@ -282,6 +283,10 @@ export function OnboardingFlow({
   const [goalAmount, setGoalAmount] = useState("");
   const [switchFrom, setSwitchFrom] = useState<string | null>(null);
   const planEdited = useRef(false);
+  const [choices, setChoices] = useState<Partial<Record<DefaultKey, boolean>>>({});
+  const [hasReader, setHasReader] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [stepBusy, setStepBusy] = useState(false);
 
   const [handle, setHandle] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -354,7 +359,7 @@ export function OnboardingFlow({
   const switching = Boolean(switchFrom && switchFrom !== "fresh" && switchFrom !== "later");
 
   function finish() {
-    router.push(switching ? `/dashboard/migrate?from=${switchFrom}` : "/dashboard");
+    router.push(hasReader && !preview ? "/onboarding/reader" : switching ? `/dashboard/migrate?from=${switchFrom}` : "/dashboard");
   }
 
   const stepNo = i >= 1 && i <= QUESTION_STEPS ? i : null;
@@ -602,7 +607,7 @@ export function OnboardingFlow({
               ))}
             </div>
             <MessageCard from="Preview · to Marcus" text={TONES.find((t) => t.id === tone)!.text} />
-            <p style={{ ...lead, margin: 0, fontSize: 13 }}>You can edit any message word for word later.</p>
+            <p style={{ ...lead, margin: 0, fontSize: 13 }}>You&apos;ll see the exact messages when you open your dashboard.</p>
             <div style={{ flex: 1 }} />
             <PrimaryButton onClick={next}>Use this voice</PrimaryButton>
           </>
@@ -680,7 +685,7 @@ export function OnboardingFlow({
                   No-shows are costing you about <span style={{ color: ACCENT }}>${monthly.toLocaleString()} a month</span>.
                 </h1>
               ) : (
-                <h1 style={h1}>A clean week. Your plan keeps it that way.</h1>
+                <h1 style={h1}>A clean week. Flow is set up to keep it that way.</h1>
               )}
             </div>
             {monthly > 0 && (
@@ -693,17 +698,82 @@ export function OnboardingFlow({
                 <Row k="Walking out the door" v={`$${monthly.toLocaleString()}/mo`} strong />
               </div>
             )}
+            <div style={{ flex: 1 }} />
+            <PrimaryButton onClick={next}>See what Flow will do</PrimaryButton>
+          </>
+        )}
+
+        {screen === "defaults" && (
+          <>
             <div>
-              <p style={label}>Your plan turns on</p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <Feature Icon={RefreshCw} title="No-Show Recovery" sub="Texts the client an hour after a miss to rebook" />
-                <Feature Icon={Zap} title="Last-Minute Slot Filler" sub="Offers open slots to your clients by text and email" />
-                <Feature Icon={Bell} title="Rebooking Reminders" sub="Nudges regulars before they drift" />
-                {leak === "missed" && <Feature Icon={MessageCircle} title="AI Front Desk" sub="Answers DMs and books for you, day and night" />}
-              </div>
+              <h1 style={h1}>Here&apos;s what Flow will do for you</h1>
+              <p style={lead}>All of this is switched on. Turn off anything you don&apos;t want.</p>
+            </div>
+            <div style={{ ...ONBOARDING_ROWS, display: "flex", flexDirection: "column", gap: 22 }}>
+              {DEFAULT_GROUPS.map((g) => {
+                // Commission only matters once there's a team.
+                const rows = SMART_DEFAULTS.filter((d) => d.group === g && (d.key !== "commission" || teamSize !== "1"));
+                return (
+                  <section key={g}>
+                    <h2 style={{ color: C.text, fontSize: 17, fontWeight: 800, letterSpacing: "-0.01em", margin: 0 }}>{g}</h2>
+                    {rows.map((d, n) => (
+                      <SmartDefaultRow key={d.key} title={d.title} line={d.line} on={choices[d.key] ?? true} onChange={(on) => setChoices((c) => ({ ...c, [d.key]: on }))} last={n === rows.length - 1} />
+                    ))}
+                  </section>
+                );
+              })}
+            </div>
+            <p style={{ ...lead, margin: 0, fontSize: 13.5 }}>Change any of these later in Settings. You&apos;ll see the exact messages when you open your dashboard.</p>
+            {stepError && <p role="alert" style={{ color: "rgb(220,38,38)", fontSize: 14, margin: 0 }}>{stepError}</p>}
+            <PrimaryButton
+              disabled={stepBusy}
+              onClick={async () => {
+                setStepError(null);
+                if (!preview) {
+                  setStepBusy(true);
+                  const r = await saveDefaults(choices).catch(() => ({ error: "Couldn't save that. Check your connection and try again." }));
+                  setStepBusy(false);
+                  if (r.error) { setStepError(r.error); return; }
+                }
+                next();
+              }}
+            >
+              {stepBusy ? "Saving..." : "Looks good"}
+            </PrimaryButton>
+          </>
+        )}
+
+        {screen === "reader" && (
+          <>
+            <div>
+              <h1 style={h1}>Do you have a Stripe card reader?</h1>
+              <p style={lead}>You don&apos;t need one. Clients can already pay by QR code or text link.</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {[
+                { yes: true, title: "Yes, I have one", sub: "BBPOS WisePOS E or Stripe Reader S700. We'll pair and test it after setup." },
+                { yes: false, title: "No, start with QR code and text link", sub: "You can add a reader any time in Settings." },
+              ].map((o) => (
+                <button
+                  key={o.title}
+                  disabled={stepBusy}
+                  style={{ ...cardStyle(), padding: "16px" }}
+                  onClick={async () => {
+                    setHasReader(o.yes);
+                    if (!preview) { setStepBusy(true); await saveReaderChoice(o.yes).catch(() => {}); setStepBusy(false); }
+                    next();
+                  }}
+                >
+                  <CreditCard size={20} color={ACCENT} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  <span style={{ flex: 1 }}>
+                    <span style={{ display: "block", fontWeight: 650 }}>{o.title}</span>
+                    <span style={{ display: "block", color: C.sub, fontSize: 13.5, lineHeight: 1.45, marginTop: 2 }}>{o.sub}</span>
+                  </span>
+                  <ChevronRight size={18} color={C.sub} style={{ flexShrink: 0 }} />
+                </button>
+              ))}
             </div>
             <div style={{ flex: 1 }} />
-            <PrimaryButton onClick={next}>See my booking page</PrimaryButton>
           </>
         )}
 
@@ -805,7 +875,7 @@ export function OnboardingFlow({
             )}
             <div style={{ flex: 1 }} />
             <PrimaryButton onClick={() => (trial ? next() : finish())}>
-              {trial ? "Continue" : switching ? "Bring my clients over" : "Go to my dashboard"}
+              {trial ? "Continue" : hasReader ? "Set up my card reader" : switching ? "Bring my clients over" : "Go to my dashboard"}
             </PrimaryButton>
           </>
         )}
@@ -817,7 +887,7 @@ export function OnboardingFlow({
               <h1 style={h1}>Try everything free. We&apos;ll remind you before you pay.</h1>
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <TimelineItem time="Today" text="Full access. AutoPilot switches on." />
+              <TimelineItem time="Today" text="Every Pro+ feature, for the whole trial." />
               <TimelineItem time="Before it ends" text="We remind you by email." />
               <TimelineItem time={`Day ${trial.days}`} text="Trial ends and your plan begins." last />
             </div>
@@ -901,18 +971,6 @@ function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
     <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: strong ? 16 : 14, fontWeight: strong ? 800 : 500 }}>
       <span style={{ color: strong ? C.text : C.sub }}>{k}</span>
       <span style={{ color: strong ? ACCENT : C.text }}>{v}</span>
-    </div>
-  );
-}
-
-function Feature({ Icon, title, sub }: { Icon: typeof Zap; title: string; sub: string }) {
-  return (
-    <div style={{ ...cardStyle(), cursor: "default" }}>
-      <IconTile Icon={Icon} />
-      <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <span style={{ fontWeight: 600, fontSize: 15 }}>{title}</span>
-        <span style={{ color: C.sub, fontSize: 13, fontWeight: 400 }}>{sub}</span>
-      </span>
     </div>
   );
 }

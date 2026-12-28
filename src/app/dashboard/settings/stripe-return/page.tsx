@@ -5,7 +5,8 @@ import { stripe } from "@/lib/stripe";
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
-export default async function StripeReturnPage() {
+export default async function StripeReturnPage({ searchParams }: { searchParams: Promise<{ to?: string }> }) {
+  const { to } = await searchParams;
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") redirect("/dashboard");
 
@@ -22,5 +23,5 @@ export default async function StripeReturnPage() {
     }
   }
 
-  redirect("/dashboard/settings?tab=Payments");
+  redirect(to === "reader" ? "/onboarding/reader" : "/dashboard/settings?tab=Payments");
 }

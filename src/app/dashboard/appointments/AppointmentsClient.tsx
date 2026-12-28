@@ -7,16 +7,14 @@ import { createPortal } from "react-dom";
 import {
   Plus, Search, Copy, Check, MessageSquare,
   Mail, ExternalLink, Clock,
-  X, Phone, CreditCard, Banknote, Smartphone,
-  Send, Pencil, Ban, CheckCircle2, StickyNote, SquarePen, UserX,
+  X, Phone, Pencil, Ban, StickyNote, SquarePen, UserX,
 } from "lucide-react";
 import type { AppointmentRow, AppointmentStatus } from "./actions";
-import { createAppointment, rescheduleAppointment, cancelAppointment, completeAppointment, confirmAppointment, markNoShow, chargeNoShowFee, updateAppointmentDetails, sendAppointmentPaymentLink, sendAppointmentReceipt } from "./actions";
-import { chargeInPerson } from "@/lib/terminal/nativeBridge";
+import { createAppointment, rescheduleAppointment, cancelAppointment, confirmAppointment, markNoShow, chargeNoShowFee, updateAppointmentDetails } from "./actions";
+import { CheckoutSheet } from "./CheckoutSheet";
 import type { StaffRow } from "../team/actions";
 import { tint } from "@/lib/color";
 import { deepen } from "@/lib/dashboard/deepen";
-import { computeTax, type ShopTaxSettings } from "@/lib/tax";
 
 // ─── Timezone-aware formatting (shop is Edmonton-based) ───────────────────────
 
@@ -401,295 +399,6 @@ function NewBookingOverlay({ onClose, onCreated, staff, selfStaffId, initialClie
           </button>
         </div>
         </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-// ─── Close-out Modal (payment collection) ──────────────────────────────────
-
-const GRATUITY_PRESETS = [0, 15, 18, 20];
-
-function CloseOutModal({ appt, onClose, onCompleted, stripeTerminalLocationId, taxSettings, taxExempt }: { appt: ApptRecord; onClose: () => void; onCompleted: () => void; stripeTerminalLocationId?: string | null; taxSettings: ShopTaxSettings; taxExempt: boolean }) {
-  const [gratuityPct, setGratuityPct] = useState<number | "custom">(18);
-  const [customTip, setCustomTip] = useState("");
-  const [method, setMethod] = useState<"tap" | "link" | "card" | "cash" | null>(null);
-  const [receiptSms, setReceiptSms] = useState(true);
-  const [stage, setStage] = useState<"select" | "processing" | "success">("select");
-  const [error, setError] = useState<string | null>(null);
-
-  const baseNum = parseFloat(appt.price.replace(/[^0-9.]/g, "")) || 0;
-  const depositNum = appt.depositAmount ? parseFloat(appt.depositAmount.replace(/[^0-9.]/g, "")) || 0 : 0;
-  // Tax is on the full service price (the deposit was collected untaxed), then
-  // the deposit comes off what's owed. Tips are never taxed.
-  const tax = computeTax(taxSettings, [{ amount: baseNum, kind: "service", exempt: taxExempt }]);
-  const subtotal = Math.max(0, tax.total - depositNum);
-  const tipAmount = gratuityPct === "custom" ? (parseFloat(customTip) || 0) : (tax.subtotal * gratuityPct / 100);
-  const total = Math.round((subtotal + tipAmount) * 100) / 100;
-  const fmtMoney = (n: number) => `C$${n.toFixed(2)}`;
-
-  const sendReceiptIfRequested = async () => {
-    if (!receiptSms) return;
-    // Best-effort — a receipt failure shouldn't undo an already-recorded payment.
-    await sendAppointmentReceipt({ clientPhone: appt.phone || null, clientName: appt.name, serviceName: appt.service, amount: total, appointmentId: appt.id }).catch(() => {});
-  };
-
-  const runCharge = async () => {
-    setStage("processing");
-    setError(null);
-
-    if (method === "link") {
-      const res = await sendAppointmentPaymentLink(appt.id, { amount: total, clientName: appt.name, clientPhone: appt.phone || null, serviceName: appt.service });
-      if (res.error) {
-        setError(res.error);
-        setStage("select");
-        return;
-      }
-      // A sent link isn't a collected payment yet — don't mark the booking
-      // paid/completed until the client actually pays it.
-      setStage("success");
-      return;
-    }
-
-    if (method === "tap") {
-      if (!stripeTerminalLocationId) {
-        setError("No Tap to Pay reader location set up for this shop yet — check Settings.");
-        setStage("select");
-        return;
-      }
-      try {
-        await chargeInPerson({ amount: total, appointmentId: appt.id, locationId: stripeTerminalLocationId });
-        await completeAppointment(appt.id, { tipAmount, paymentMethod: "tap", paidAmount: total });
-        await sendReceiptIfRequested();
-        setStage("success");
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't complete the Tap to Pay charge, try again.");
-        setStage("select");
-      }
-      return;
-    }
-
-    // cash / card: unchanged from before — cash has no payment step to make
-    // real, and charging a saved card on file for a walk-in appointment
-    // (which may have no linked customer/payment method) is a separate,
-    // larger feature not part of this change.
-    setTimeout(async () => {
-      try {
-        await completeAppointment(appt.id, { tipAmount, paymentMethod: method ?? "cash", paidAmount: total });
-        await sendReceiptIfRequested();
-        setStage("success");
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't record that payment, try again.");
-        setStage("select");
-      }
-    }, method === "cash" ? 500 : 1400);
-  };
-
-  const inputStyle: React.CSSProperties = {
-    width: "100%", background: "var(--dsurface3)", border: "1px solid var(--dw1)",
-    borderRadius: 10, padding: "10px 13px", color: "var(--dtext)", fontSize: 13.5,
-    outline: "none", boxSizing: "border-box",
-  };
-
-  // Portalled to <body>: on iOS the dashboard's scrolling <main> traps
-  // position:fixed children, leaving the header and bottom nav over the sheet.
-  return createPortal(
-    <div className="apt-modal-overlay" style={{
-      position: "fixed", inset: 0, zIndex: 320,
-      background: "var(--dscrim-l, rgba(0,0,0,0.75))", backdropFilter: "blur(6px)",
-      display: "flex", alignItems: "center", justifyContent: "center",
-    }} onClick={stage === "select" ? onClose : undefined}>
-      <div className="apt-sheet apt-sheet-scroll" style={{
-        background: "var(--dm1)", border: "1px solid var(--dw1)",
-        borderRadius: 22, width: "100%", maxWidth: 440,
-        padding: "26px 26px 24px", margin: 20,
-        boxShadow: "var(--dshadow-l, 0 24px 80px rgba(0,0,0,0.7))",
-      }} onClick={e => e.stopPropagation()}>
-
-        <div className="apt-sheet-grabber" />
-
-        {stage === "success" ? (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", padding: "12px 0 4px", animation: "fp-success-pop 0.5s cubic-bezier(0.2,0.8,0.2,1)" }}>
-            <div style={{ width: 64, height: 64, borderRadius: "50%", background: "rgba(52,211,153,0.12)", border: "2px solid rgba(52,211,153,0.35)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
-              <CheckCircle2 size={30} color="var(--dgreen-text)" strokeWidth={1.8} />
-            </div>
-            <h2 style={{ color: "var(--dtext)", fontSize: 19, fontWeight: 800, margin: "0 0 6px", letterSpacing: "-0.02em" }}>
-              {method === "link" ? `${fmtMoney(total)} link sent` : `${fmtMoney(total)} collected`}
-            </h2>
-            <p style={{ color: "var(--dw45)", fontSize: 13, margin: "0 0 4px" }}>
-              {method === "link" ? "Texted to the client — they'll pay through the link"
-                : method === "tap" ? "Charged via Tap to Pay"
-                : method === "cash" ? "Marked as received in cash"
-                : "Charged card on file"}
-            </p>
-            {receiptSms && method !== "link" ? (
-              <p style={{ color: "var(--dw3)", fontSize: 12, margin: "0 0 22px" }}>Receipt texted to {appt.phone || "client"}</p>
-            ) : (
-              <div style={{ marginBottom: 22 }} />
-            )}
-            <button onClick={onCompleted} style={{ width: "100%", padding: "13px", borderRadius: 13, border: "none", background: "rgb(52,211,153)", color: "rgb(5,40,20)", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>
-              Done
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Header */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-              <div>
-                <h2 style={{ color: "var(--dtext)", fontSize: 17, fontWeight: 800, margin: "0 0 2px", letterSpacing: "-0.02em" }}>Close out</h2>
-                <p style={{ color: "var(--dw35)", fontSize: 12.5, margin: 0 }}>{appt.name} · {appt.service}</p>
-              </div>
-              <button onClick={onClose} disabled={stage === "processing"} style={{ background: "var(--dsurface3)", border: "none", borderRadius: 8, width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", cursor: stage === "processing" ? "default" : "pointer", color: "var(--dw5)" }}>
-                <X size={16} />
-              </button>
-            </div>
-
-            {stage === "processing" ? (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "30px 0 20px" }}>
-                <div style={{ position: "relative", width: 64, height: 64, marginBottom: 18 }}>
-                  <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: "rgba(139,92,246,0.15)", border: "2px solid rgba(139,92,246,0.4)" }} />
-                  <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: "rgba(139,92,246,0.3)", animation: "ping 1.4s cubic-bezier(0,0,0.2,1) infinite" }} />
-                  <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    {method === "tap" ? <Smartphone size={22} color="var(--dviolet-text)" /> : method === "link" ? <Send size={20} color="var(--dviolet-text)" /> : method === "cash" ? <Banknote size={20} color="var(--dviolet-text)" /> : <CreditCard size={20} color="var(--dviolet-text)" />}
-                  </div>
-                </div>
-                <p style={{ color: "var(--dtext)", fontSize: 13.5, fontWeight: 700, margin: "0 0 4px" }}>
-                  {method === "tap" ? "Hold card or phone near reader…" : method === "link" ? "Sending payment link…" : method === "cash" ? "Marking as received…" : "Charging card on file…"}
-                </p>
-                <p style={{ color: "var(--dw3)", fontSize: 12, margin: 0 }}>{fmtMoney(total)}</p>
-              </div>
-            ) : (
-              <>
-                {/* Gratuity selector */}
-                <div style={{ marginBottom: 18 }}>
-                  <label style={{ color: "var(--dw4)", fontSize: 12, fontWeight: 500, display: "block", marginBottom: 8 }}>Gratuity</label>
-                  <div className="apt-gratuity-grid" style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 6 }}>
-                    {GRATUITY_PRESETS.map(p => (
-                      <button key={p} onClick={() => setGratuityPct(p)} style={{
-                        padding: "9px 4px", borderRadius: 10,
-                        border: `1px solid ${gratuityPct === p ? "var(--dsel-border-l, rgba(139,92,246,0.5))" : "var(--dw07)"}`,
-                        background: gratuityPct === p ? "var(--dsel-bg-l, rgba(109,40,217,0.15))" : "var(--dw02)",
-                        color: gratuityPct === p ? "var(--dsel-text-l, var(--dpurple-text))" : "var(--dw5)",
-                        fontSize: 12.5, fontWeight: gratuityPct === p ? 700 : 400, cursor: "pointer",
-                      }}>
-                        {p === 0 ? "No tip" : `${p}%`}
-                      </button>
-                    ))}
-                    <button onClick={() => setGratuityPct("custom")} style={{
-                      padding: "9px 4px", borderRadius: 10,
-                      border: `1px solid ${gratuityPct === "custom" ? "var(--dsel-border-l, rgba(139,92,246,0.5))" : "var(--dw07)"}`,
-                      background: gratuityPct === "custom" ? "var(--dsel-bg-l, rgba(109,40,217,0.15))" : "var(--dw02)",
-                      color: gratuityPct === "custom" ? "var(--dsel-text-l, var(--dpurple-text))" : "var(--dw5)",
-                      fontSize: 12.5, fontWeight: gratuityPct === "custom" ? 700 : 400, cursor: "pointer",
-                    }}>
-                      Custom
-                    </button>
-                  </div>
-                  {gratuityPct === "custom" && (
-                    <input value={customTip} onChange={e => setCustomTip(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="Custom tip amount" style={{ ...inputStyle, marginTop: 8 }} />
-                  )}
-                </div>
-
-                {/* Total breakdown */}
-                <div style={{ background: "var(--dsurface2)", border: "1px solid var(--dw08)", borderRadius: 14, padding: "14px 16px", marginBottom: 18, display: "flex", flexDirection: "column", gap: 7 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span style={{ color: "var(--dw4)", fontSize: 12.5 }}>Service</span>
-                    <span style={{ color: "var(--dw7)", fontSize: 12.5 }}>{fmtMoney(tax.subtotal)}</span>
-                  </div>
-                  {tax.lines.map(l => (
-                    <div key={l.label} style={{ display: "flex", justifyContent: "space-between" }}>
-                      <span style={{ color: "var(--dw4)", fontSize: 12.5 }}>{l.label} ({l.rate}%){taxSettings.inclusive ? ", included" : ""}</span>
-                      <span style={{ color: "var(--dw7)", fontSize: 12.5 }}>{fmtMoney(l.amount)}</span>
-                    </div>
-                  ))}
-                  {depositNum > 0 && (
-                    <div style={{ display: "flex", justifyContent: "space-between" }}>
-                      <span style={{ color: "var(--dw4)", fontSize: 12.5 }}>Deposit already paid</span>
-                      <span style={{ color: "var(--dgreen-text)", fontSize: 12.5 }}>-{appt.depositAmount}</span>
-                    </div>
-                  )}
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span style={{ color: "var(--dw4)", fontSize: 12.5 }}>Gratuity</span>
-                    <span style={{ color: "var(--dw7)", fontSize: 12.5 }}>{fmtMoney(tipAmount)}</span>
-                  </div>
-                  <div style={{ height: 1, background: "var(--dsurface3)", margin: "3px 0" }} />
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span style={{ color: "var(--dtext)", fontSize: 14, fontWeight: 700 }}>Total due</span>
-                    <span style={{ color: "var(--dgreen-text)", fontSize: 16, fontWeight: 800 }}>{fmtMoney(total)}</span>
-                  </div>
-                </div>
-
-                {/* Payment method */}
-                <div style={{ marginBottom: 14 }}>
-                  <label style={{ color: "var(--dw4)", fontSize: 12, fontWeight: 500, display: "block", marginBottom: 8 }}>Payment method</label>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                    {[
-                      { id: "tap" as const, Icon: Smartphone, label: "Tap to Pay", sub: "NFC / contactless" },
-                      { id: "link" as const, Icon: Send, label: "Payment Link", sub: "Texted to client" },
-                      { id: "card" as const, Icon: CreditCard, label: "Card on File", sub: "Visa •••• 4242" },
-                      { id: "cash" as const, Icon: Banknote, label: "Cash", sub: "Collected in person" },
-                    ].map(m => (
-                      <button key={m.id} onClick={() => setMethod(m.id)} style={{
-                        display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6,
-                        padding: "12px 13px", borderRadius: 12,
-                        border: `1px solid ${method === m.id ? "var(--dsel-border-l, rgba(139,92,246,0.5))" : "var(--dw07)"}`,
-                        background: method === m.id ? "var(--dsel-bg-l, rgba(109,40,217,0.15))" : "var(--dw02)",
-                        cursor: "pointer", textAlign: "left",
-                      }}>
-                        <m.Icon size={17} color={method === m.id ? "var(--dsel-text-l, var(--dviolet-text))" : "var(--dw5)"} strokeWidth={1.7} />
-                        <div>
-                          <p style={{ color: method === m.id ? "var(--dsel-text-l, var(--dpurple-text))" : "var(--dtext)", fontSize: 12.5, fontWeight: 700, margin: "0 0 1px" }}>{m.label}</p>
-                          <p style={{ color: method === m.id ? "var(--dsel-text-l, var(--dw3))" : "var(--dw3)", opacity: method === m.id ? 0.85 : 1, fontSize: 10.5, margin: 0 }}>{m.sub}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Payment link goes out by SMS to the client's number on file */}
-                {method === "link" && (
-                  <p style={{ color: "var(--dw35)", fontSize: 11.5, margin: "0 0 14px" }}>
-                    {appt.phone ? `Will text the link to ${appt.phone}.` : "No phone number on file — add one to this client before sending a link."}
-                  </p>
-                )}
-
-                {/* Receipt SMS toggle */}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 14px", background: "var(--dsurface2)", borderRadius: 10, border: "1px solid var(--dw07)", marginBottom: 20 }}>
-                  <div>
-                    <p style={{ color: "var(--dtext)", fontSize: 13, fontWeight: 600, margin: "0 0 2px" }}>Text receipt to client</p>
-                    <p style={{ color: "var(--dw35)", fontSize: 11.5, margin: 0 }}>{appt.phone || "No phone on file"}</p>
-                  </div>
-                  <button onClick={() => setReceiptSms(v => !v)} style={{
-                    width: 40, height: 22, borderRadius: 11, border: "none", cursor: "pointer",
-                    background: receiptSms ? "rgb(109,40,217)" : "var(--dw12)",
-                    position: "relative", transition: "background 0.2s",
-                  }}>
-                    <span style={{ position: "absolute", top: 3, left: receiptSms ? 21 : 3, width: 16, height: 16, borderRadius: "50%", background: "white", transition: "left 0.2s" }} />
-                  </button>
-                </div>
-
-                {error && (
-                  <p style={{ color: "var(--dred-text)", fontSize: 12.5, margin: "0 0 14px" }}>{error}</p>
-                )}
-
-                {/* CTA */}
-                <button
-                  disabled={!method}
-                  onClick={runCharge}
-                  style={{
-                    width: "100%", padding: "14px", borderRadius: 13, border: "none",
-                    background: method ? "rgb(52,211,153)" : "var(--dw08)",
-                    color: method ? "rgb(5,40,20)" : "var(--dw3)",
-                    fontSize: 14, fontWeight: 800, cursor: method ? "pointer" : "default",
-                  }}
-                >
-                  Complete · Collect {fmtMoney(total)}
-                </button>
-              </>
-            )}
-          </>
-        )}
       </div>
     </div>,
     document.body,
@@ -1316,7 +1025,7 @@ const STATUS_FILTER_TITLE: Record<BookingsStatusFilter, string> = {
   pending: "Pending Bookings",
 };
 
-export function AppointmentsClient({ initialAppointments, bookingUrl, staff, selfStaffId, statusFilter, stripeTerminalLocationId, taxSettings, taxExemptServices }: { initialAppointments: AppointmentRow[]; bookingUrl: string | null; staff: StaffRow[]; selfStaffId?: string | null; statusFilter?: BookingsStatusFilter; stripeTerminalLocationId?: string | null; taxSettings: ShopTaxSettings; taxExemptServices: string[] }) {
+export function AppointmentsClient({ initialAppointments, bookingUrl, staff, selfStaffId, statusFilter, stripeTerminalLocationId }: { initialAppointments: AppointmentRow[]; bookingUrl: string | null; staff: StaffRow[]; selfStaffId?: string | null; statusFilter?: BookingsStatusFilter; stripeTerminalLocationId?: string | null }) {
   const TZ = useShopTz();
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -1410,13 +1119,11 @@ export function AppointmentsClient({ initialAppointments, bookingUrl, staff, sel
         />
       )}
       {selectedAppt && closingOut && (
-        <CloseOutModal
+        <CheckoutSheet
           appt={selectedAppt}
-          onClose={() => setClosingOut(false)}
+          onClose={() => { setClosingOut(false); refresh(); }}
           onCompleted={() => { setClosingOut(false); setSelectedId(null); refresh(); }}
           stripeTerminalLocationId={stripeTerminalLocationId}
-          taxSettings={taxSettings}
-          taxExempt={taxExemptServices.includes(selectedAppt.service)}
         />
       )}
     </div>

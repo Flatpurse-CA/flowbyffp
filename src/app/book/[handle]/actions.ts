@@ -10,8 +10,9 @@ import { shopTimezone } from "@/lib/scheduler";
 import { sendBookingConfirmationEmail, sendNewBookingAlertEmail } from "@/lib/resend";
 import { getRequestOrigin } from "@/lib/requestOrigin";
 import { stripe } from "@/lib/stripe";
-import { applicationFeeParam } from "@/lib/billing/platformFee";
-import { amountFor, newManageToken, type FeeMode } from "@/lib/booking/policy";
+import { depositFor, newManageToken, type FeeMode, type DepositRule } from "@/lib/booking/policy";
+import { settleIntent } from "@/lib/checkout/settle";
+import { pgrstQuote } from "@/lib/postgrest";
 import { inServiceArea, validPostal } from "@/lib/booking/mobile";
 import { ensureStripeCustomerId } from "@/lib/stripeCustomer";
 import { attributeAutopilotRevenue } from "@/lib/dashboard/autopilotAttribution";
@@ -309,48 +310,90 @@ export async function createPublicBooking(input: {
 // settings). Cards are saved on the platform customer so a client can reuse
 // them at any shop, then cloned onto the shop's account for each charge.
 
-type PayableAppointment = { id: string; shopId: string; stripeAccountId: string; amount: number; tax: TaxBreakdown | null };
+type PayableAppointment = { id: string; shopId: string; stripeAccountId: string; kind: "deposit" | "full" | "none"; amount: number; tax: TaxBreakdown | null };
+type Admin = ReturnType<typeof createAdminClient>;
 
-async function loadPayableAppointment(appointmentId: string, customerId: string, depositOnly: boolean): Promise<PayableAppointment | { error: string }> {
+/** New = has never completed a visit at this shop. */
+async function isNewClient(admin: Admin, shopId: string, who: { customerId?: string | null; email?: string | null; phone?: string | null }): Promise<boolean> {
+  const match = [
+    who.customerId ? `customer_id.eq.${pgrstQuote(who.customerId)}` : null,
+    who.email ? `client_email.eq.${pgrstQuote(who.email)}` : null,
+    who.phone ? `client_phone.eq.${pgrstQuote(normalizePhoneForStorage(who.phone) ?? who.phone)}` : null,
+  ].filter(Boolean).join(",");
+  if (!match) return true;
+  const { count } = await admin.from("appointments").select("id", { count: "exact", head: true }).eq("shop_id", shopId).eq("status", "completed").or(match);
+  return !count;
+}
+
+type DepositShop = { full_price_online: boolean | null; deposit_mode: string; deposit_value: number | string; deposit_rule: string | null; deposit_over_minutes: number | null };
+/** With deposits off a shop takes the full price online or nothing (its choice); with deposits on, a client owes the deposit or nothing yet. */
+function payKind(shop: DepositShop, b: { price: number; minutes: number; isNewClient: boolean }): { kind: "deposit" | "full" | "none"; deposit: number } {
+  if (shop.deposit_mode === "none") return { kind: b.price > 0 && shop.full_price_online !== false ? "full" : "none", deposit: 0 };
+  const deposit = depositFor({
+    deposit_mode: shop.deposit_mode as FeeMode, deposit_value: Number(shop.deposit_value),
+    deposit_rule: (shop.deposit_rule ?? "all") as DepositRule, deposit_over_minutes: shop.deposit_over_minutes ?? 60,
+  }, b);
+  return deposit > 0 ? { kind: "deposit", deposit } : { kind: "none", deposit: 0 };
+}
+
+async function loadPayableAppointment(appointmentId: string, customerId: string): Promise<PayableAppointment | { error: string }> {
   const admin = createAdminClient();
   const { data: appt } = await admin
     .from("appointments")
-    .select("id, shop_id, customer_id, price, service_name")
+    .select("id, shop_id, customer_id, client_email, client_phone, price, service_name, duration_minutes, status, paid_amount")
     .eq("id", appointmentId)
     .maybeSingle();
   if (!appt || appt.customer_id !== customerId) return { error: "Booking not found" };
+  if (appt.paid_amount != null) return { error: "This booking is already paid" };
+  if (["cancelled", "no_show", "completed"].includes(appt.status as string)) return { error: "This booking is closed" };
 
   const { data: shop } = await admin
     .from("shops")
-    .select("stripe_account_id, stripe_connected, province, province_code, tax_registered, pst_on_services, tax_inclusive, deposit_mode, deposit_value")
+    .select("stripe_account_id, stripe_connected, province, province_code, tax_registered, pst_on_services, tax_inclusive, deposit_mode, deposit_value, deposit_rule, deposit_over_minutes, full_price_online")
     .eq("id", appt.shop_id)
     .maybeSingle();
   if (!shop?.stripe_connected || !shop.stripe_account_id) return { error: "This shop isn't set up for online payments" };
 
+  const base = { id: appt.id as string, shopId: appt.shop_id as string, stripeAccountId: shop.stripe_account_id as string };
   const price = Number(appt.price);
-  if (depositOnly) {
-    // Deposits aren't taxed; tax is charged on the final bill.
-    return { id: appt.id as string, shopId: appt.shop_id as string, stripeAccountId: shop.stripe_account_id as string, amount: Math.max(amountFor(shop.deposit_mode as FeeMode, Number(shop.deposit_value), price), 0.5), tax: null };
-  }
+  const isNew = await isNewClient(admin, appt.shop_id as string, { customerId, email: appt.client_email as string | null, phone: appt.client_phone as string | null });
+  const { kind, deposit } = payKind(shop, { price, minutes: appt.duration_minutes as number, isNewClient: isNew });
+  // Deposits aren't taxed; tax is charged on the final bill.
+  if (kind !== "full") return { ...base, kind, amount: deposit, tax: null };
   const { data: exempt } = await admin.from("services").select("id").eq("shop_id", appt.shop_id).eq("name", appt.service_name).eq("tax_exempt", true).limit(1);
   const tax = computeTax(shopTaxSettings(shop), [{ amount: price, kind: "service", exempt: Boolean(exempt?.length) }]);
-  return { id: appt.id as string, shopId: appt.shop_id as string, stripeAccountId: shop.stripe_account_id as string, amount: tax.total, tax };
+  return { ...base, kind, amount: tax.total, tax };
+}
+
+/** Shown on the confirm step, before the booking exists: what this client pays today. */
+export async function getPaymentPreview(input: { shopId: string; serviceId: string }): Promise<{ kind: "deposit" | "full" | "none"; amount: number }> {
+  const ctx = await getCustomerContext();
+  const admin = createAdminClient();
+  const [{ data: shop }, { data: service }] = await Promise.all([
+    admin.from("shops").select("stripe_connected, travel_fee, mobile_enabled, deposit_mode, deposit_value, deposit_rule, deposit_over_minutes, full_price_online").eq("id", input.shopId).maybeSingle(),
+    admin.from("services").select("price, duration_minutes").eq("id", input.serviceId).eq("shop_id", input.shopId).maybeSingle(),
+  ]);
+  if (!shop?.stripe_connected || !service) return { kind: "none", amount: 0 };
+  const price = Number(service.price) + (shop.mobile_enabled ? Number(shop.travel_fee ?? 0) : 0);
+  const isNew = ctx ? await isNewClient(admin, input.shopId, { customerId: ctx.customerId, email: ctx.email, phone: ctx.phone }) : true;
+  const { kind, deposit } = payKind(shop, { price, minutes: service.duration_minutes as number, isNewClient: isNew });
+  return { kind, amount: kind === "deposit" ? deposit : price };
 }
 
 /** What the client will be charged, with tax lines, for the pay step's summary. */
-export async function getAmountDue(input: { appointmentId: string; depositOnly: boolean }): Promise<{ amount?: number; tax?: TaxBreakdown | null; error?: string }> {
+export async function getAmountDue(input: { appointmentId: string }): Promise<{ kind?: "deposit" | "full" | "none"; amount?: number; tax?: TaxBreakdown | null; error?: string }> {
   const ctx = await getCustomerContext();
   if (!ctx) return { error: "You need to be signed in to pay" };
-  const payable = await loadPayableAppointment(input.appointmentId, ctx.customerId, input.depositOnly);
+  const payable = await loadPayableAppointment(input.appointmentId, ctx.customerId);
   if ("error" in payable) return { error: payable.error };
-  return { amount: payable.amount, tax: payable.tax };
+  return { kind: payable.kind, amount: payable.amount, tax: payable.tax };
 }
 
 /** Starts saving a new card on the client's platform customer; the charge happens in payWithSavedCard once it's saved. */
 export async function startNewCardSetup(input: { appointmentId: string }): Promise<{ clientSecret?: string; error?: string }> {
   const ctx = await getCustomerContext();
   if (!ctx) return { error: "You need to be signed in to pay" };
-  const payable = await loadPayableAppointment(input.appointmentId, ctx.customerId, false);
+  const payable = await loadPayableAppointment(input.appointmentId, ctx.customerId);
   if ("error" in payable) return { error: payable.error };
 
   const admin = createAdminClient();
@@ -369,13 +412,14 @@ export async function startNewCardSetup(input: { appointmentId: string }): Promi
 }
 
 export async function payWithSavedCard(input: {
-  appointmentId: string; paymentMethodId: string; depositOnly: boolean;
+  appointmentId: string; paymentMethodId: string;
 }): Promise<{ success?: boolean; requiresActionClientSecret?: string; stripeAccount?: string; error?: string }> {
   const ctx = await getCustomerContext();
   if (!ctx) return { error: "You need to be signed in to pay" };
 
-  const payable = await loadPayableAppointment(input.appointmentId, ctx.customerId, input.depositOnly);
+  const payable = await loadPayableAppointment(input.appointmentId, ctx.customerId);
   if ("error" in payable) return { error: payable.error };
+  if (payable.kind === "none") return { success: true };
 
   const admin = createAdminClient();
   const { data: customerRow } = await admin.from("customers").select("stripe_customer_id").eq("id", ctx.customerId).maybeSingle();
@@ -394,12 +438,12 @@ export async function payWithSavedCard(input: {
       {
         amount: Math.round(payable.amount * 100),
         currency: "cad",
-        ...(await applicationFeeParam(payable.shopId, Math.round(payable.amount * 100))),
         payment_method: cloned.id,
         payment_method_types: ["card"],
         confirm: true,
         metadata: {
           appointment_id: payable.id,
+          kind: payable.kind,
           ...(payable.tax ? { tax_amount: payable.tax.tax.toFixed(2) } : {}),
         },
       },
@@ -408,6 +452,7 @@ export async function payWithSavedCard(input: {
     if (intent.status === "requires_action" && intent.client_secret) {
       return { requiresActionClientSecret: intent.client_secret, stripeAccount: payable.stripeAccountId };
     }
+    if (intent.status === "succeeded") await settleIntent(admin, intent, payable.stripeAccountId);
     if (intent.status === "succeeded" || intent.status === "processing") return { success: true };
     return { error: "Payment could not be completed" };
   } catch (e) {
@@ -417,6 +462,22 @@ export async function payWithSavedCard(input: {
     }
     return { error: stripeErr.message ?? "Payment failed" };
   }
+}
+
+/** After a card needed extra bank approval: records the payment without waiting for Stripe's webhook. */
+export async function recordApprovedPayment(input: { appointmentId: string; clientSecret: string }): Promise<void> {
+  const ctx = await getCustomerContext();
+  const intentId = input.clientSecret.split("_secret_")[0];
+  if (!ctx || !/^pi_[A-Za-z0-9]+$/.test(intentId)) return;
+  const admin = createAdminClient();
+  const { data: appt } = await admin.from("appointments").select("customer_id, shop_id").eq("id", input.appointmentId).maybeSingle();
+  if (!appt || appt.customer_id !== ctx.customerId) return;
+  const { data: shop } = await admin.from("shops").select("stripe_account_id").eq("id", appt.shop_id).maybeSingle();
+  if (!shop?.stripe_account_id) return;
+  try {
+    const intent = await stripe().paymentIntents.retrieve(intentId, {}, { stripeAccount: shop.stripe_account_id as string });
+    if (intent.metadata?.appointment_id === input.appointmentId) await settleIntent(admin, intent, shop.stripe_account_id as string);
+  } catch { /* the webhook records it instead */ }
 }
 
 export async function submitReview(input: { shopId: string; rating: number; comment?: string }): Promise<{ error?: string }> {

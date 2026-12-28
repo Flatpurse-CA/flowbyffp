@@ -18,11 +18,20 @@ export const PRICES = {
 export const foundersYear1 = (price: number) => (price * 0.6).toFixed(2);
 export const foundersAfter = (price: number) => (price * 0.75).toFixed(2);
 
+/** Stripe's published Canadian rates, the same on every plan (Stripe card plan, Dec 28 2026). */
 export const RATES = {
-  tappedCredit: "2.7% + 20¢",
-  interac: "30¢ flat",
+  /** QR code, text link and booking deposits: the client pays on their own phone. */
   online: "2.9% + 30¢",
+  readerCredit: "2.7% + 5¢",
+  readerInterac: "15¢",
+  /** Coming soon with the native app. Never shown as available. */
+  tapCredit: "2.7% + 20¢",
+  tapInterac: "30¢",
 };
+
+/** The payment line for every page, word for word from the Tap to Pay plan. */
+export const PAYMENT_LINE = "Take payment at the chair by QR code, text link or card reader. Tap to Pay on iPhone and Android coming soon.";
+export const RATE_LINE = `Card payments cost ${RATES.online} by QR code or text link, or ${RATES.readerCredit} (Interac ${RATES.readerInterac}) on an optional card reader.`;
 
 export const TRIAL = {
   days: TRIAL_DAYS,

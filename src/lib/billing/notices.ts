@@ -3,10 +3,11 @@ import { sendBillingEmail } from "@/lib/resend";
 import { sendSms, twilioConfigured } from "@/lib/twilio";
 import { getPlan } from "@/lib/plans";
 import { TRIAL_DAYS } from "@/lib/dashboard/accessStatus";
+import { livePrice } from "@/lib/billing/subscription";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://flow.flatpurse.com";
-const BILLING_URL = `${SITE}/dashboard/settings?tab=billing`;
+const BILLING_URL = `${SITE}/dashboard/settings?tab=Billing`;
 
 type Shop = {
   id: string;
@@ -19,6 +20,7 @@ type Shop = {
   founder_discount_claimed_at: string | null;
   trial_started_at: string;
   subscription_status: string | null;
+  subscription_id: string | null;
   payment_failed_at: string | null;
   dunning_step: number;
   billing_notices: Record<string, string> | null;
@@ -26,7 +28,7 @@ type Shop = {
 };
 
 export const SHOP_BILLING_COLUMNS =
-  "id, name, owner_id, phone, plan, billing_interval, is_founder, founder_discount_claimed_at, trial_started_at, subscription_status, payment_failed_at, dunning_step, billing_notices, notification_prefs";
+  "id, name, owner_id, phone, plan, billing_interval, is_founder, founder_discount_claimed_at, trial_started_at, subscription_status, subscription_id, payment_failed_at, dunning_step, billing_notices, notification_prefs";
 
 export const fmtDate = (d: Date) => d.toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Toronto" });
 const money = (n: number) => `C$${n.toFixed(2)}`;
@@ -146,13 +148,15 @@ export async function runBillingJob(admin: SupabaseClient) {
     await markNotice(admin, shop, "e11");
     const stats = await trialStats(admin, shop.id, shop.trial_started_at);
     const plan = getPlan(shop.plan).label;
-    const price = money(nextChargeAmount(shop));
-    const per = shop.billing_interval === "annual" ? "year" : "month";
+    // The amount on the Stripe subscription, so this email can't promise a different price than the charge.
+    const live = await livePrice(shop.subscription_id);
+    const price = money(live?.amount ?? nextChargeAmount(shop));
+    const per = (live?.interval ?? shop.billing_interval) === "annual" ? "year" : "month";
     const { email, firstName } = await ownerContact(admin, shop.owner_id);
     if (email) {
       const results = stats.recovered > 0
-        ? `So far Flow has handled ${stats.bookings} bookings and recovered ${money(stats.recovered)} for you.`
-        : stats.bookings > 0 ? `So far Flow has handled ${stats.bookings} bookings for you.` : "";
+        ? `So far AutoPilot has rebooked ${stats.rebooked} ${stats.rebooked === 1 ? "client" : "clients"} worth ${money(stats.recovered)} for you.`
+        : stats.bookings > 0 ? `So far Flow has handled ${stats.bookings} ${stats.bookings === 1 ? "booking" : "bookings"}${stats.payments > 0 ? ` and ${money(stats.payments)} in payments` : ""} for you.` : "";
       await sendBillingEmail(email, {
         subject: "Your trial ends in 3 days",
         heading: "Your trial ends in 3 days",
@@ -195,13 +199,38 @@ export async function runBillingJob(admin: SupabaseClient) {
   return out;
 }
 
-/** Trial results for the Day 11 email and screen. Never invents numbers. */
-export async function trialStats(admin: SupabaseClient, shopId: string, since: string) {
-  const [{ data: wins }, { count }] = await Promise.all([
-    admin.from("autopilot_events").select("flow_key, amount").eq("shop_id", shopId).eq("outcome", "booked").gte("created_at", since),
-    admin.from("appointments").select("id", { count: "exact", head: true }).eq("shop_id", shopId).gte("created_at", since),
+const FLOW_LABEL: Record<string, string> = {
+  noshow: "No-Show Recovery", filler: "Last-Minute Slot Filler", winback: "30-Day Win-Back",
+  reminders: "Rebooking reminders", birthday: "Birthday offers", frontdesk: "AI Front Desk",
+};
+export type TrialStats = {
+  /** Dollars from completed visits AutoPilot brought in. Never an estimate. */
+  recovered: number;
+  /** Clients who came back because of it. */
+  rebooked: number;
+  /** Booked because of AutoPilot, visit still to come. */
+  upcoming: { clients: number; value: number };
+  flows: { key: string; label: string; clients: number; value: number }[];
+  bookings: number;
+  payments: number;
+};
+
+/** What Flow really did for a shop since a date, from the attribution ledger. */
+export async function trialStats(admin: SupabaseClient, shopId: string, since: string): Promise<TrialStats> {
+  const [{ data: rows }, { count }, { data: paid }] = await Promise.all([
+    admin.from("attributions").select("flow_key, value_cents, status").eq("shop_id", shopId).neq("status", "cancelled").gte("attributed_at", since),
+    admin.from("appointments").select("id", { count: "exact", head: true }).eq("shop_id", shopId).is("import_id", null).gte("created_at", since),
+    admin.from("appointments").select("paid_amount").eq("shop_id", shopId).is("import_id", null).gt("paid_amount", 0).gte("created_at", since).limit(5000),
   ]);
-  const by = { noshow: 0, filler: 0, winback: 0 } as Record<string, number>;
-  for (const w of wins ?? []) if (w.flow_key in by) by[w.flow_key] += Number(w.amount ?? 0);
-  return { recovered: by.noshow + by.filler + by.winback, byFlow: by, bookings: count ?? 0 };
+  const sum = (list: { value_cents: unknown }[]) => Math.round(list.reduce((n, r) => n + Number(r.value_cents ?? 0), 0)) / 100;
+  const done = (rows ?? []).filter((r) => r.status === "completed");
+  const ahead = (rows ?? []).filter((r) => r.status === "booked");
+  const flows = [...new Set(done.map((r) => r.flow_key as string))].map((key) => {
+    const mine = done.filter((r) => r.flow_key === key);
+    return { key, label: FLOW_LABEL[key] ?? "AutoPilot", clients: mine.length, value: sum(mine) };
+  }).sort((a, b) => b.value - a.value);
+  return {
+    recovered: sum(done), rebooked: done.length, upcoming: { clients: ahead.length, value: sum(ahead) }, flows,
+    bookings: count ?? 0, payments: Math.round((paid ?? []).reduce((n, r) => n + Number(r.paid_amount ?? 0), 0) * 100) / 100,
+  };
 }

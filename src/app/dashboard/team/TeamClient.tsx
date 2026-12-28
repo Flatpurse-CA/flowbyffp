@@ -11,6 +11,7 @@ import type { AppointmentRow } from "../appointments/actions";
 import { computeStaffUtilization, computeRebookTrend, type MetricsAppointment } from "@/lib/dashboard/metrics";
 import { tint } from "@/lib/color";
 import { deepen } from "@/lib/dashboard/deepen";
+import { StaffCommissionCard } from "./StaffCommissionCard";
 
 const PERIODS = ["This week", "This month", "90 days"] as const;
 type Period = typeof PERIODS[number];
@@ -659,6 +660,7 @@ export function TeamClient({ staff, appointments }: { staff: StaffRow[]; appoint
           </div>
 
           <StaffHoursCard staffId={selectedRow.id} />
+          <StaffCommissionCard key={selectedRow.id} staffId={selectedRow.id} name={selectedRow.full_name} />
         </div>
       )}
 

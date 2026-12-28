@@ -17,14 +17,16 @@ const isProd = process.env.NODE_ENV === "production";
 // 'unsafe-inline' stays for scripts and styles: Next's inline bootstrap
 // scripts and React's inline style props need it, and a nonce-based policy
 // would force every page to be dynamically rendered.
-const stripe = "https://js.stripe.com https://*.js.stripe.com";
+const stripe = "https://js.stripe.com https://*.js.stripe.com https://connect-js.stripe.com";
+// Card readers on the salon's own Wi-Fi are reached by the browser at these addresses.
+const cardReaders = "https://*.device.stripe-terminal-local-reader.net:* https://*.stripe.com";
 const enforcedCsp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' ${stripe} https://connect.facebook.net`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   `img-src 'self' data: blob: https: ${supabaseOrigin}`,
-  `connect-src 'self' ${supabaseOrigin} ${supabaseOrigin.replace("https://", "wss://")} https://api.stripe.com https://r.stripe.com https://m.stripe.network https://*.facebook.com https://*.facebook.net`,
+  `connect-src 'self' ${supabaseOrigin} ${supabaseOrigin.replace("https://", "wss://")} https://api.stripe.com https://r.stripe.com https://m.stripe.network ${cardReaders} https://*.facebook.com https://*.facebook.net`,
   `frame-src ${stripe} https://hooks.stripe.com https://m.stripe.network https://drive.google.com https://maps.google.com https://www.google.com`,
   "media-src 'self' blob: https:",
   "worker-src 'self' blob:",

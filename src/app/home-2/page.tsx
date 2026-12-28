@@ -75,7 +75,7 @@ const PLANS = [
     id: "starter", label: "Starter", badge: null, dark: false,
     price: "C$23.40", suffix: "/mo", subtitle: "Year 1 · then C$29.25/mo forever",
     description: "Solo businesses getting started",
-    features: ["Home Dashboard & booking calendar", "Full POS, payments & Tap to Pay", "Client CRM & appointment history", "Up to 2 team members"],
+    features: ["Home Dashboard & booking calendar", "Payments by QR code, text link or card reader", "Client CRM & appointment history", "Up to 2 team members"],
     cta: "Start free trial",
   },
   {

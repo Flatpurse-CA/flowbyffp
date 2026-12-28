@@ -9,6 +9,8 @@ import { stripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripePriceId, type BillablePlanKey, type BillingInterval } from "@/lib/plans";
 import { settleReferralRewards } from "@/lib/referrals";
+import { settleIntent } from "@/lib/checkout/settle";
+import { recordStripeRefund } from "@/lib/checkout/refunds";
 import { SHOP_BILLING_COLUMNS, sendDunningEmail, sendPausedEmail, sendRenewalReminder } from "@/lib/billing/notices";
 
 export async function POST(req: Request) {
@@ -205,7 +207,7 @@ export async function POST(req: Request) {
   // requires this endpoint to also be enabled for Connect events in the
   // Stripe Dashboard (Developers > Webhooks > this endpoint > "Listen to
   // events on Connected accounts"), not just direct platform events.
-  if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated") {
+  if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
     const dispute = event.data.object as Stripe.Dispute;
     const connectedAccountId = event.account ?? null;
 
@@ -239,29 +241,22 @@ export async function POST(req: Request) {
         await sendBillingEmail(owner.email, {
           subject: `A client disputed a $${(dispute.amount / 100).toFixed(2)} payment`,
           heading: "A payment was disputed",
-          body: `A client's bank has disputed a $${(dispute.amount / 100).toFixed(2)} charge (reason: ${dispute.reason.replaceAll("_", " ")}). Send evidence by ${due}. Helpful evidence: the booking confirmation, your cancellation policy the client agreed to, check-in or completion time, any messages with the client, and the receipt. Respond in your Stripe dashboard under Payments > Disputes.`,
-          ctaLabel: "Open Stripe", ctaUrl: "https://dashboard.stripe.com/disputes",
+          body: `A client's bank has disputed a $${(dispute.amount / 100).toFixed(2)} charge (reason: ${dispute.reason.replaceAll("_", " ")}). Send evidence by ${due}. Helpful evidence: the booking confirmation, your cancellation policy the client agreed to, check-in or completion time, any messages with the client, and the receipt. Answer it in Flow under Payments, in Card payments and disputes.`,
+          ctaLabel: "Open Payments", ctaUrl: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://flow.flatpurse.com"}/dashboard/payments`,
         }).catch(() => {});
         await admin.from("disputes").update({ alerted_at: new Date().toISOString() }).eq("stripe_dispute_id", dispute.id);
       }
     }
   }
 
+  // Client payments: deposits, QR and text-link checkouts, and card readers.
   if (event.type === "payment_intent.succeeded") {
-    const pi = event.data.object as Stripe.PaymentIntent;
-    const appointmentId = pi.metadata?.appointment_id;
-    if (appointmentId) {
-      await admin
-        .from("appointments")
-        .update({
-          paid_amount: pi.amount_received / 100,
-          payment_method: "card",
-          stripe_payment_intent: pi.id,
-          status: "confirmed",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", appointmentId);
-    }
+    await settleIntent(admin, event.data.object as Stripe.PaymentIntent, event.account);
+  }
+
+  // Refunds made in the Payments Hub, in Stripe or on a reader all land here.
+  if (event.type === "charge.refunded") {
+    await recordStripeRefund(admin, event.data.object as Stripe.Charge, event.account);
   }
 
   return NextResponse.json({ received: true });

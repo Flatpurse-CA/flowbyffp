@@ -498,7 +498,8 @@ function Finance({ data }: { data: OperationsData }) {
   const thisMonthAppts = paidAppts.filter(a => inRange(a, monthStart, now));
   const lastMonthAppts = paidAppts.filter(a => inRange(a, lastMonthStart, monthStart));
 
-  const sumNet = (rows: AppointmentRow[]) => rows.reduce((s, a) => s + Number(a.paid_amount ?? 0) + Number(a.tip_amount ?? 0), 0);
+  // paid_amount already includes the tip.
+  const sumNet = (rows: AppointmentRow[]) => rows.reduce((s, a) => s + Number(a.paid_amount ?? 0), 0);
   const netThisMonth = sumNet(thisMonthAppts);
   const netLastMonth = sumNet(lastMonthAppts);
   const netDeltaPct = netLastMonth > 0 ? ((netThisMonth - netLastMonth) / netLastMonth) * 100 : null;

@@ -24,7 +24,7 @@ Salon/barber/spa booking + payments + AutoPilot (automated win-back texts/emails
 |---|---|
 | Plans, prices, Founders | `src/lib/plans.ts`, `src/lib/founders.ts`, `src/lib/billing/trialCheckout.ts`, `scripts/stripe-setup-billing.js` |
 | Stripe webhook | `src/app/api/webhooks/stripe/route.ts` |
-| Card fee / app fee | `src/lib/billing/platformFee.ts` |
+| Card fee | None. Direct charges on the shop's own Stripe account, Stripe's standard rates, no application fee (Stripe card plan, 2026-12-28). Rates shown on pages: `src/lib/seo/facts.ts`, `src/lib/plans.ts` |
 | Card-up-front gate | `src/lib/billing/cardGate.ts`, `src/app/signup/card/` |
 | Emails (templates editable in admin) | `src/lib/resend.ts`, lifecycle E0-E3 `src/lib/lifecycleEmails.ts`, digests `src/lib/digests.ts` |
 | Scheduler + jobs | `src/lib/scheduler.ts`, `src/lib/jobs.ts`, `/api/cron/jobs` |

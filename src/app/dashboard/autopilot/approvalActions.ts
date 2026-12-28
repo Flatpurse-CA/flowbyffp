@@ -8,6 +8,7 @@ import { twilioConfigured } from "@/lib/twilio";
 import { sendAutopilotEmail } from "@/lib/resend";
 import { SITE_URL } from "@/lib/seo/facts";
 import { smsText } from "@/lib/autopilot/engine";
+import { optedOutEmails } from "@/lib/unsubscribe";
 
 const COMMERCIAL = new Set(["filler", "reminders", "winback", "birthday"]);
 const DAY = 24 * 60 * 60 * 1000;
@@ -61,8 +62,8 @@ export async function decideMessage(id: string, approve: boolean): Promise<{ err
     const { data: out } = await admin.from("sms_opt_outs").select("phone").eq("phone", ev.client_phone).maybeSingle();
     if (!out) ok = !(await sendShopSms(ctx.shopId, ev.client_phone as string, smsText(shop?.name ?? "", text, bookingUrl, COMMERCIAL.has(ev.flow_key as string)), { marketing: COMMERCIAL.has(ev.flow_key as string), automated: true, kind: `autopilot.${ev.flow_key as string}` })).error;
   }
-  if (ev.client_email) {
-    const r = await sendAutopilotEmail(ev.client_email as string, { shopName: shop?.name ?? "", subject, text, ctaLabel: "Book now", ctaUrl: bookingUrl });
+  if (ev.client_email && !(await optedOutEmails(admin, ctx.shopId)).has((ev.client_email as string).trim().toLowerCase())) {
+    const r = await sendAutopilotEmail(ev.client_email as string, { shopId: ctx.shopId, shopName: shop?.name ?? "", subject, text, ctaLabel: "Book now", ctaUrl: bookingUrl });
     ok = ok || !r.error;
   }
   if (!ok) await admin.from("autopilot_events").update({ outcome: "failed" }).eq("id", id);

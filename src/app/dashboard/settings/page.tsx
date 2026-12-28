@@ -8,6 +8,13 @@ import { getBusinessHours, getStripeStatus, getBillingStatus } from "./actions";
 import { SettingsClient } from "./SettingsClient";
 import { twilioConfigured } from "@/lib/twilio";
 import { shopTaxSettings } from "@/lib/tax";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { loadDefaults } from "@/lib/dashboard/defaults";
+import { pickDefaults } from "@/lib/smartDefaults";
+import { MESSAGES } from "@/lib/autopilot/messages";
+import { POLICY_COLUMNS, type Policy } from "@/lib/booking/policy";
+import { listReaders } from "./readerActions";
+import { depositFromPolicy } from "./depositInput";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -22,17 +29,21 @@ export default async function SettingsPage() {
   const { data: shop } = user
     ? await supabase
         .from("shops")
-        .select("handle, frontdesk_enabled, noshow_recovery_enabled, filler_enabled, winback_enabled, reminders_enabled, birthday_enabled, notification_prefs, tax_inclusive, province_code, tax_registered, tax_number, pst_on_services, name, business_type, bio, city, province, postal_code, phone, profile_image_url, cover_image_url")
+        .select("handle, frontdesk_enabled, noshow_recovery_enabled, filler_enabled, winback_enabled, reminders_enabled, birthday_enabled, birthday_offer_pct, notification_prefs, tax_inclusive, province_code, tax_registered, tax_number, pst_on_services, name, business_type, bio, city, province, postal_code, phone, profile_image_url, cover_image_url")
         .eq("owner_id", user.id)
         .maybeSingle()
     : { data: null };
 
-  const [initialBusinessHours, { connected: initialStripeConnected }, origin, initialBilling] = await Promise.all([
+  const admin = createAdminClient();
+  const [initialBusinessHours, { connected: initialStripeConnected }, origin, initialBilling, defaults, readers] = await Promise.all([
     getBusinessHours(),
     getStripeStatus(),
     getRequestOrigin(),
     getBillingStatus(),
+    ctx ? loadDefaults(admin, ctx.shopId) : null,
+    listReaders(),
   ]);
+  const { data: policy } = ctx ? await admin.from("shops").select(POLICY_COLUMNS).eq("id", ctx.shopId).maybeSingle() : { data: null };
   const initialBookingUrl = shop?.handle ? `${origin}/book/${shop.handle}` : null;
 
   const initialBusinessProfile = {
@@ -77,6 +88,12 @@ export default async function SettingsPage() {
         initialProfileImageUrl={(shop?.profile_image_url as string | undefined) ?? null}
         initialCoverImageUrl={(shop?.cover_image_url as string | undefined) ?? null}
         twilioConfigured={twilioConfigured()}
+        smart={defaults && policy ? { row: pickDefaults(defaults.row), previews: defaults.previews, readers, deposit: depositFromPolicy(policy as unknown as Policy) } : null}
+        flowPreviews={{
+          noshow: defaults?.previews.noshow?.text ?? "", lastminute: defaults?.previews.filler?.text ?? "",
+          winback: defaults?.previews.winback?.text ?? "", rebooking: defaults?.previews.rebooking?.text ?? "",
+          birthday: `${MESSAGES.birthday({ name: "Marcus", shop: initialBusinessProfile.name, pct: Number(shop?.birthday_offer_pct) || 0 }).text} ${initialBookingUrl?.replace(/^https?:\/\//, "") ?? ""}`,
+        }}
       />
     </Suspense>
   );

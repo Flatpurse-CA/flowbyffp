@@ -94,7 +94,7 @@ FL-102/103 Flow Voice · FL-104-106 gift cards, packages, memberships · FL-107/
 
 ## Decisions from George, Nov 21 2026 (source: Open Questions Answers PDF; Nov 19 pricing spec is the source of truth for pricing)
 - Founders: fixed locked prices on all 3 plans (Starter $29/mo, $290/yr), 12 separate Stripe prices, no coupon. Cap 40 locations or Jan 31 2027 23:59 MT. Spot counts at first paid charge (in-person testers held from test start). Plan change keeps Founders on new plan. Guarantee Pro/Pro+ only.
-- Card rates (DONE in platformFee.ts): in person Starter 3.4%+25c, Pro/Pro+ 3.2%+25c; online Starter 3.5%+30c, Pro/Pro+ 3.4%+30c; intl +1%. Fee stays off until real $45 test charges show a positive application fee. Enterprise never below Pro.
+- Replaced 2026-12-28 by the Stripe card plan: same Stripe standard rates on every plan, no application fee, platformFee.ts removed. Previously: in person Starter 3.4%+25c, Pro/Pro+ 3.2%+25c; online Starter 3.5%+30c, Pro/Pro+ 3.4%+30c; intl +1%. Fee stays off until real $45 test charges show a positive application fee. Enterprise never below Pro.
 - Payouts default weekly (DONE on new Connect accounts). Waitlist "No credit card" removed (DONE). SMS 2x alert (DONE). Vercel region yul1 (DONE). Next.js 16.4.6 (DONE).
 - Defaults: 24h cancel window (already default), deposits off, refunds owner-only with grantable staff permission. Purge 30 days after deletion, billing/tax kept 6 yrs, intake 7 yrs after last visit.
 - 2-step optional for owners, staff can use it, owner can require for team. Flow Voice Pro+ only, 300 min + C$0.25/min.

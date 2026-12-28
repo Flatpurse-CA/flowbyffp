@@ -5,7 +5,7 @@ import { seoMetadata } from "@/lib/seo/metadata";
 
 const URL = `${SITE_URL}/compare/flow-vs-fresha-booksy-vagaro`;
 const TITLE = "Flow vs Fresha vs Booksy vs Vagaro (2026) | FlatPurse Flow";
-const DESCRIPTION = "Compare booking software for Canadian salons: AI Front Desk, no-show recovery, Tap to Pay, new-client commissions and CAD pricing.";
+const DESCRIPTION = "Compare booking software for Canadian salons: AI Front Desk, no-show recovery, payments, new-client commissions and CAD pricing.";
 
 export const metadata: Metadata = seoMetadata({ title: TITLE, description: DESCRIPTION, path: "/compare/flow-vs-fresha-booksy-vagaro" });
 
@@ -14,9 +14,9 @@ export const metadata: Metadata = seoMetadata({ title: TITLE, description: DESCR
 const ROWS: [string, string, string, string, string][] = [
   ["Bookings and online booking page", "Yes (all plans)", "Yes", "Yes", "Yes"],
   ["Client profiles and history", "Yes (all plans); automatic segments on Pro and up", "Client profiles", "Client profiles", "Client profiles"],
-  ["Team: staff profiles and availability", "Yes", "Yes", "Yes, extra users paid", "Yes, priced per calendar"],
-  ["Tap to Pay on a phone", "Yes, iPhone or Android, Interac included (all plans)", "Yes, extra fee per tap", "Yes", "Yes (\"Tap to Phone\")"],
-  ["No-show handling", "No-Show Recovery: rebook message about an hour after a miss (Pro and up), plus Last-Minute Slot Filler (Pro+)", "Deposit and fee protection", "Deposit and fee protection, waitlist", "Not listed"],
+  ["Team: staff profiles, availability, commissions", "Yes", "Yes", "Yes, extra users paid", "Yes, priced per calendar"],
+  ["Tap to Pay on a phone", "Coming soon (native app). Today: QR code, text link or optional card reader", "Yes, extra fee per tap", "Yes", "Yes (\"Tap to Phone\")"],
+  ["No-show handling", "No-Show Recovery: rebook message 1 hour after a miss (Pro and up), plus Last-Minute Slot Filler (Pro+)", "Deposit and fee protection", "Deposit and fee protection, waitlist", "Not listed"],
   ["AI Front Desk (answers questions, books appointments)", "Yes (Pro and up)", "Available", "Beta, US site, by request", "Third-party add-ons"],
   ["Automatic win-back, rebooking and birthday offers", "AutoPilot (Pro+)", "Blast messaging", "Email and text marketing", "Text marketing add-on"],
   ["Daily Brief (morning business summary)", "Yes (Pro and up)", "Not listed", "Not listed", "Not listed"],
@@ -41,7 +41,7 @@ export default function ComparePage() {
       }]}
     >
       <h1>FlatPurse Flow vs Fresha, Booksy and Vagaro</h1>
-      <p className="seo-lede">All four handle bookings, clients and payments. The difference is what happens when nobody is at the desk. Flow&apos;s AI Front Desk answers clients, AutoPilot sends a rebook message about an hour after a no-show, and the Daily Brief tells you each morning what needs attention. Flow never takes a commission on a new client.</p>
+      <p className="seo-lede">All four handle bookings, clients and payments. The difference is what happens when nobody is at the desk. Flow&apos;s AI Front Desk answers clients, AutoPilot sends a rebook message 1 hour after a no-show, and the Daily Brief tells you each morning what needs attention. Flow never takes a commission on a new client.</p>
 
       <div className="seo-table-wrap"><table>
         <thead><tr><th>Feature</th><th>FlatPurse Flow (plan)</th><th>Fresha</th><th>Booksy</th><th>Vagaro</th></tr></thead>
@@ -52,9 +52,9 @@ export default function ComparePage() {
       </p>
 
       <h2>Who should pick Flow</h2>
-      <p>Canadian salons, barbershops, spas, clinics and studios that want AI to fill empty chairs, CAD pricing and Interac on a phone.</p>
+      <p>Canadian salons, barbershops, spas, clinics and studios that want AI to fill empty chairs, CAD pricing and Interac at the chair.</p>
       <h2>Who might pick another tool</h2>
-      <p>Businesses that rely on a marketplace for most new clients, that need staff commission payroll, gift cards or intake forms built in today, or that take payments on an Android phone.</p>
+      <p>Businesses that rely on a marketplace for most new clients, or that need gift cards or Tap to Pay on a phone today.</p>
 
       <SeoCta />
       <Related links={[

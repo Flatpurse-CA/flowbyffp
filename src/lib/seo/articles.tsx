@@ -43,12 +43,12 @@ export const QUESTIONS: Article[] = [
       <h2>What you&apos;re actually paying for</h2>
       <ol>
         <li><strong>Monthly plan.</strong> Fresha starts at USD 19.95 per bookable member, Booksy at USD 29.99 plus USD 20 per extra user, and Vagaro at USD 23.99 plus USD 10 per extra calendar (published US pricing, checked {COMPETITOR_CHECK_DATE}).</li>
-        <li><strong>Card processing.</strong> On Flow, cards are Stripe&apos;s standard rates paid by your shop: {RATES.tappedCredit} for a tapped credit card, {RATES.interac} for Interac and {RATES.online} online.</li>
+        <li><strong>Card processing.</strong> On Flow you pay {RATES.online} by QR code or text link, or {RATES.readerCredit} for credit and {RATES.readerInterac} for Interac on an optional card reader. These are Stripe&apos;s standard rates, paid to Stripe.</li>
         <li><strong>New-client commissions.</strong> Fresha takes 20% of a new marketplace client&apos;s first visit; Booksy Boost takes 30%, capped at USD 100. Flow takes none.</li>
         <li><strong>Add-ons.</strong> Text marketing, forms and extra locations are often extra elsewhere.</li>
       </ol>
       <h2>A worked example</h2>
-      <p>A 4-chair salon taking 20,000 dollars a month in tapped credit cards across 300 sales pays about 600 dollars in processing (2.7% is 540, plus 300 × 20¢). Interac sales cost less.</p>
+      <p>A 4-chair salon taking 20,000 dollars a month in credit cards on a card reader across 300 sales pays about 555 dollars in processing (2.7% is 540, plus 300 × 5¢). Interac sales cost less.</p>
       <h2>Flow&apos;s plans</h2>
       <p>Starter CAD {PRICES.starter}, Pro CAD {PRICES.pro}, Pro+ CAD {PRICES.proPlus} a month, per location, before tax. Founders Beta gets at least 25% off every plan, locked in while you stay subscribed. <Link href="/pricing">See all plans</Link>.</p>
       <p className="seo-sources">Sources: {src(SOURCES.fresha)}, {src(SOURCES.booksy)}, {src(SOURCES.vagaro)}, {src(SOURCES.stripe)}.</p>
@@ -63,11 +63,11 @@ export const QUESTIONS: Article[] = [
     answer: "Take a deposit for new clients and long services, send reminders with a reschedule link, publish a clear cancellation policy, and follow up fast when someone misses. Deposits and reminders prevent most no-shows; an automatic rebook message and slot filling recover the revenue from the rest.",
     body: <>
       <ol>
-        <li><strong>Take a deposit</strong> for new clients and long services. In Flow, text a payment link for the deposit.</li>
+        <li><strong>Take a deposit</strong> for new clients and long services. Flow takes it when they book, for new clients and services over an hour.</li>
         <li><strong>Send reminders</strong> before every appointment. Flow sends them automatically.</li>
         <li><strong>Publish a clear cancellation policy</strong> where clients book.</li>
         <li><strong>Fill the gap automatically.</strong> Flow&apos;s Last-Minute Slot Filler offers the open time to clients who want an earlier appointment.</li>
-        <li><strong>Follow up within the hour.</strong> Flow&apos;s No-Show Recovery messages the client about an hour after the missed appointment, while they still want the service, with an easy rebook link.</li>
+        <li><strong>Follow up within the hour.</strong> Flow&apos;s No-Show Recovery messages the client 1 hour after the missed appointment, while they still want the service, with an easy rebook link.</li>
       </ol>
       <p>For the math behind why follow-up matters, read <Link href="/guides/cost-of-no-shows">what a no-show really costs a Canadian salon</Link>.</p>
     </>,
@@ -105,15 +105,17 @@ export const QUESTIONS: Article[] = [
     kind: "question", slug: "tap-to-pay-canada-salon",
     title: "Can I take card payments on my phone without a terminal in Canada?",
     titleTag: "Take Card Payments on Your Phone in Canada (No Terminal) | FlatPurse Flow",
-    meta: "How Tap to Pay on iPhone works for Canadian salons and barbershops: Interac, credit, tips and what it costs.",
-    answer: `Yes. With Tap to Pay on iPhone, a compatible iPhone accepts contactless credit cards, Interac debit, Apple Pay and Google Pay with no extra hardware. Flow has Tap to Pay built in: ${RATES.tappedCredit} per credit tap and ${RATES.interac} per Interac tap.`,
+    meta: "How Canadian salons and barbershops take cards without a terminal: QR code, text link, an optional card reader, and Tap to Pay coming soon.",
+    answer: "Yes, with Tap to Pay: a compatible iPhone or Android phone accepts contactless credit cards, Interac debit, Apple Pay and Google Pay with no extra hardware. It needs a native app, so it doesn't work from a web app saved to your home screen. Tap to Pay in the Flow app is coming soon; until then, Flow takes payment at the chair by QR code, text link or an optional Stripe card reader.",
     body: <>
       <ul>
-        <li><strong>What you need:</strong> a compatible iPhone and the Flow app, plus a connected Stripe account.</li>
-        <li><strong>Tips and receipts:</strong> add a tip at checkout and text the client a receipt.</li>
-        <li><strong>No reader to buy:</strong> Flow is phone-only, so there&apos;s no hardware cost.</li>
+        <li><strong>Today with Flow:</strong> show a QR code or text a payment link, and the client pays on their own phone with the tip included ({RATES.online}).</li>
+        <li><strong>Optional card reader:</strong> a Stripe smart reader takes tap, chip and PIN, Interac included ({RATES.readerCredit} credit, {RATES.readerInterac} Interac).</li>
+        <li><strong>Coming soon:</strong> Tap to Pay in the Flow app on iPhone and Android ({RATES.tapCredit} credit, {RATES.tapInterac} Interac).</li>
+        <li><strong>Good to know:</strong> many Canadian cards need to be inserted for a PIN, which Tap to Pay can&apos;t do, so keep a QR code or reader as a backup.</li>
       </ul>
-      <p>Interac at {RATES.interac} is cheaper than a percentage rate on any sale above about 31 dollars, which covers most haircuts and services.</p>
+      <p>On a card reader, Interac at {RATES.readerInterac} costs less than Square&apos;s 0.75% + 7¢ on any sale above about 11 dollars, which covers almost every haircut and service.</p>
+      <p className="seo-sources">Sources: {src(SOURCES.stripe)}, {src(SOURCES.square)}, checked {COMPETITOR_CHECK_DATE}.</p>
     </>,
     related: barberLinks,
   },
@@ -121,15 +123,15 @@ export const QUESTIONS: Article[] = [
     kind: "question", slug: "best-barbershop-booking-app-canada",
     title: "What is the best booking app for a barbershop in Canada?",
     titleTag: "Best Barbershop Booking App in Canada (2026) | FlatPurse Flow",
-    meta: "What a Canadian barbershop should look for in a booking app: Interac on a phone, GST/HST, no-show recovery and no new-client commission.",
-    answer: `The best barbershop app for a Canadian shop takes Interac on a phone, charges GST/HST correctly, rebooks no-shows automatically and doesn't take a cut of new clients. FlatPurse Flow is built in Edmonton for exactly that, from CAD ${PRICES.starter}/month for up to 2 barbers.`,
+    meta: "What a Canadian barbershop should look for in a booking app: Interac at the chair, GST/HST, no-show recovery and no new-client commission.",
+    answer: `The best barbershop app for a Canadian shop takes Interac at the chair, charges GST/HST correctly, rebooks no-shows automatically and doesn't take a cut of new clients. FlatPurse Flow is built in Edmonton for exactly that, from CAD ${PRICES.starter}/month for up to 2 barbers.`,
     body: <>
       <div className="seo-table-wrap"><table>
         <thead><tr><th>Need</th><th>Why it matters</th><th>Flow</th></tr></thead>
         <tbody>
-          <tr><td>Interac and Tap to Pay</td><td>Many Canadian clients pay by debit</td><td>{RATES.interac} per Interac tap</td></tr>
+          <tr><td>Interac at the chair</td><td>Many Canadian clients pay by debit</td><td>{RATES.readerInterac} on a card reader; Tap to Pay coming soon</td></tr>
           <tr><td>Canadian tax handling</td><td>GST/HST on every bill</td><td>All 13 provinces and territories</td></tr>
-          <tr><td>No-show recovery</td><td>A missed cut is lost revenue</td><td>Rebook message in about an hour</td></tr>
+          <tr><td>No-show recovery</td><td>A missed cut is lost revenue</td><td>Rebook message in 1 hour</td></tr>
           <tr><td>AI Front Desk</td><td>Answers while you&apos;re cutting</td><td>Pro and up</td></tr>
           <tr><td>No new-client commission</td><td>Growth shouldn&apos;t cost more</td><td>None</td></tr>
           <tr><td>CAD pricing, data in Canada</td><td>No exchange-rate surprises</td><td>Yes</td></tr>
@@ -150,7 +152,7 @@ export const QUESTIONS: Article[] = [
         <li><strong>Define &quot;lapsed.&quot;</strong> For cuts, usually 6 to 8 weeks past their normal cycle.</li>
         <li><strong>Send a personal message</strong> in your name, not a newsletter.</li>
         <li><strong>Give one reason to book now:</strong> an open slot, a seasonal service or a birthday offer.</li>
-        <li><strong>Automate it.</strong> Flow&apos;s win-back finds overdue clients, sends the message and tracks the revenue it brings back. The Churn Risk segment flags clients before they&apos;re gone.</li>
+        <li><strong>Automate it.</strong> Flow&apos;s 30-Day Win-Back finds overdue clients, sends the message and tracks the revenue it brings back. The Churn Risk segment flags clients before they&apos;re gone.</li>
       </ol>
       <p><strong>Canadian note:</strong> marketing messages need consent under CASL (Canada&apos;s Anti-Spam Legislation). Message clients who have booked with you and opted in.</p>
     </>,
@@ -172,7 +174,7 @@ export const QUESTIONS: Article[] = [
         </tbody>
       </table></div>
       <p>A flat rate is the most common structure; a tiered plan rewards growth without overpaying in slow months.</p>
-      <p>In Flow, the Team page shows each team member&apos;s completed bookings and revenue, the figures commission is calculated from, and you can export itemised transactions for payroll.</p>
+      <p>Flow works out flat and percentage commission from completed, paid appointments, with a separate rate for any service, and exports each pay period&apos;s report for payroll.</p>
     </>,
     related: salonLinks,
   },
@@ -219,9 +221,9 @@ export const GUIDES: Article[] = [
       <p>Reminders prevent some no-shows. They do nothing about the slot once it&apos;s empty, or about the client who missed and now feels awkward rebooking. Most of that client&apos;s future value walks away with them.</p>
       <h2>What we built instead</h2>
       <ol>
-        <li><strong>No-Show Recovery</strong> messages the client about an hour after the missed appointment with an easy rebook link and no guilt.</li>
+        <li><strong>No-Show Recovery</strong> messages the client 1 hour after the missed appointment with an easy rebook link and no guilt.</li>
         <li><strong>Last-Minute Slot Filler</strong> offers the open time to clients who asked for an earlier slot.</li>
-        <li><strong>Win-back</strong> catches clients who drift away entirely.</li>
+        <li><strong>30-Day Win-Back</strong> catches clients who drift away entirely.</li>
         <li><strong>The Daily Brief</strong> shows each morning what AutoPilot recovered.</li>
       </ol>
       <p>If AutoPilot recovers half of those missed appointments, the salon above keeps about 11,000 dollars a year it would have lost. On Pro+ at CAD {PRICES.proPlus} a month ({(PRICES.proPlus * 12).toLocaleString("en-CA")} dollars a year), that&apos;s roughly a 5× return from recovery alone. These are worked-example figures, not customer results.</p>
@@ -289,19 +291,19 @@ export const GUIDES: Article[] = [
     kind: "guide", slug: "canadian-salon-software",
     title: "What Canadian salons should check before choosing booking software",
     titleTag: "8 Checks Before Choosing Salon Software in Canada | FlatPurse Flow",
-    meta: "CAD pricing, Interac on a phone, GST/HST, data in Canada and no new-client commission: eight checks for Canadian salon owners.",
+    meta: "CAD pricing, Interac at the chair, GST/HST, data in Canada and no new-client commission: eight checks for Canadian salon owners.",
     answer: "Most booking software is built for the US market first. These are the eight checks we tell every Canadian salon owner to run, and how Flow answers each.",
     body: <>
       <div className="seo-table-wrap"><table>
         <thead><tr><th>Check</th><th>Why it matters</th><th>Flow</th></tr></thead>
         <tbody>
           <tr><td>Is the price in CAD?</td><td>USD pricing moves with the exchange rate</td><td>Yes</td></tr>
-          <tr><td>Does it take Interac on a phone?</td><td>Many Canadian clients pay by debit</td><td>Yes, {RATES.interac} per tap</td></tr>
+          <tr><td>Does it take Interac at the chair?</td><td>Many Canadian clients pay by debit</td><td>Yes, {RATES.readerInterac} on a card reader; Tap to Pay coming soon</td></tr>
           <tr><td>Are GST/HST and PST handled correctly?</td><td>Your return depends on it</td><td>All 13 provinces and territories</td></tr>
           <tr><td>Where is client data stored?</td><td>PIPEDA and provincial privacy law</td><td>Canada</td></tr>
           <tr><td>Do marketing messages respect CASL?</td><td>Canadian consent rules are stricter</td><td>Messages go to clients who booked with you</td></tr>
           <tr><td>Is there a commission on new clients?</td><td>It grows as you grow</td><td>None</td></tr>
-          <tr><td>What happens after a no-show?</td><td>Reminders alone don&apos;t recover revenue</td><td>Rebook message in about an hour</td></tr>
+          <tr><td>What happens after a no-show?</td><td>Reminders alone don&apos;t recover revenue</td><td>Rebook message in 1 hour</td></tr>
           <tr><td>Who answers when you&apos;re busy?</td><td>Missed messages are missed bookings</td><td>AI Front Desk</td></tr>
         </tbody>
       </table></div>

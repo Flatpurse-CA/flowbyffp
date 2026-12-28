@@ -12,6 +12,7 @@ import { stripe } from "@/lib/stripe";
 import { getRequestOrigin } from "@/lib/requestOrigin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPlanCheckout } from "@/lib/billing/trialCheckout";
+import { changeTrialPlan } from "@/lib/billing/subscription";
 import { type BillablePlanKey, type BillingInterval } from "@/lib/plans";
 import { effectiveRate, getProvince, normalizeProvince, type ShopTaxSettings } from "@/lib/tax";
 
@@ -25,7 +26,8 @@ export async function getStripeStatus(): Promise<{ connected: boolean }> {
   return { connected: Boolean(data?.stripe_connected) };
 }
 
-export async function startStripeOnboarding(): Promise<{ url?: string; error?: string }> {
+/** `back: "reader"` returns to the card reader step of onboarding instead of Settings. */
+export async function startStripeOnboarding(back?: "reader"): Promise<{ url?: string; error?: string }> {
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") return { error: "Only the shop owner can connect Stripe" };
   const { supabase, shopId } = await requireShop();
@@ -63,8 +65,7 @@ export async function startStripeOnboarding(): Promise<{ url?: string; error?: s
   };
 
   // The shop pays Stripe's fees on its own direct charges and Stripe carries
-  // fraud and chargeback losses. Flow's margin is the Connect application fee
-  // (platformFee.ts). Payouts default to weekly (each payout costs Flow $0.25).
+  // fraud and chargeback losses. Flow takes no fee on card payments. Payouts default to weekly (each payout costs Flow $0.25).
   const createAccount = async () => {
     const account = await stripe().accounts.create({
       country: "CA",
@@ -111,8 +112,8 @@ export async function startStripeOnboarding(): Promise<{ url?: string; error?: s
 
     const accountLink = await stripe().accountLinks.create({
       account: accountId,
-      refresh_url: `${origin}/dashboard/settings/stripe-return?refresh=1`,
-      return_url: `${origin}/dashboard/settings/stripe-return`,
+      refresh_url: `${origin}/dashboard/settings/stripe-return?refresh=1${back === "reader" ? "&to=reader" : ""}`,
+      return_url: `${origin}/dashboard/settings/stripe-return${back === "reader" ? "?to=reader" : ""}`,
       type: "account_onboarding",
     });
 
@@ -166,8 +167,18 @@ export async function startCheckout(input: { planKey: BillablePlanKey; interval:
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") return { error: "Only the shop owner can manage billing" };
   const { shopId } = await requireShop();
+  const admin = createAdminClient();
+  // Still on the free trial with a card on file: change the plan on the same
+  // subscription. A new checkout would add a second one and charge today.
+  const { data: live } = await admin.from("shops").select("subscription_id, subscription_status").eq("id", shopId).maybeSingle();
+  if (live?.subscription_id && live.subscription_status === "trialing") {
+    const r = await changeTrialPlan(admin, shopId, input.planKey, input.interval);
+    if (r.error) return r;
+    revalidatePath("/dashboard", "layout");
+    return { url: "/dashboard/settings?tab=Billing&changed=1" };
+  }
   return createPlanCheckout({
-    admin: createAdminClient(),
+    admin,
     shopId,
     planKey: input.planKey,
     interval: input.interval,

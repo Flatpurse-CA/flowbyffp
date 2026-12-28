@@ -5,7 +5,7 @@ import { seoMetadata } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = seoMetadata({
   title: "Salon & Barbershop Booking Software in Canada | FlatPurse Flow",
-  description: "Online booking, Tap to Pay and Interac, and AI that recovers no-shows and fills empty chairs. Built in Edmonton for Canadian salons, barbershops and spas. No commission on new clients.",
+  description: "Online booking, payments by QR code, text link or card reader, and AI that recovers no-shows and fills empty chairs. Built in Edmonton for Canadian salons, barbershops and spas. No commission on new clients.",
   path: "/",
 });
 

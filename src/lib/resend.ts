@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logMessage, type MessageLogEntry } from "@/lib/messageLog";
+import { unsubscribeUrl } from "@/lib/unsubscribe";
 
 const FROM = process.env.RESEND_FROM_EMAIL ?? "FlatPurse Flow <onboarding@resend.dev>";
 // Founder emails (Spec 4B): "George from Flow" on mail.flatpurse.com, replies go to George.
@@ -599,19 +600,22 @@ export async function sendNoShowEmail(to: string, input: { tz?: string | null; s
 }
 
 /** AutoPilot outreach: plain message from the shop with one booking button. */
-export async function sendAutopilotEmail(to: string, input: { shopName: string; subject: string; text: string; ctaLabel: string; ctaUrl: string }) {
+export async function sendAutopilotEmail(to: string, input: { shopId: string; shopName: string; subject: string; text: string; ctaLabel: string; ctaUrl: string }) {
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px 20px;color:#18181b">
   <p style="font-size:13px;font-weight:600;color:#6d28d9;margin:0 0 18px">${escapeHtml(input.shopName)}</p>
   <p style="font-size:16px;line-height:1.6;margin:0 0 24px">${escapeHtml(input.text)}</p>
   <a href="${escapeHtml(input.ctaUrl)}" style="display:inline-block;background:#6d28d9;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">${escapeHtml(input.ctaLabel)}</a>
-  <p style="font-size:12px;color:#71717a;margin:28px 0 0">Sent by ${escapeHtml(input.shopName)} with FlatPurse Flow.</p>
+  <p style="font-size:12px;color:#71717a;margin:28px 0 0">Sent by ${escapeHtml(input.shopName)} with FlatPurse Flow. <a href="${unsubscribeUrl(input.shopId, to)}" style="color:#71717a">Unsubscribe</a></p>
 </div>`;
   return send({ to, subject: input.subject, html });
 }
 
-export async function sendReviewRequestEmail(to: string, input: { shopName: string; reviewUrl: string }) {
-  const { subject, html } = await renderTemplate("review_request", { shopName: input.shopName }, { ctaUrl: input.reviewUrl });
-  return send({ to, subject, html });
+export async function sendReviewRequestEmail(to: string, input: { shopId: string; shopName: string; reviewUrl: string }) {
+  const { subject, html } = await renderTemplate("review_request", { shopName: input.shopName }, {
+    ctaUrl: input.reviewUrl,
+    footerHtml: `<p style="color: #777; font-size: 12px; margin: 24px 0 0;">Sent by ${escapeHtml(input.shopName)} with FlatPurse Flow. <a href="${unsubscribeUrl(input.shopId, to)}" style="color: #777;">Unsubscribe</a></p>`,
+  });
+  return send({ to, subject, html, log: { shopId: input.shopId, kind: "review_request", audience: "client" } });
 }
 
 export async function sendNewBookingAlertEmail(to: string, input: { tz?: string | null;

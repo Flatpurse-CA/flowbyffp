@@ -10,6 +10,8 @@ import { DashboardShell } from "./DashboardShell";
 import { needsCard } from "@/lib/billing/cardGate";
 import { getTrialNotice } from "@/lib/billing/trialNotice";
 import { TrialEndNotice } from "./TrialEndNotice";
+import { MessagesReview } from "./MessagesReview";
+import { messagesToReview } from "@/lib/dashboard/defaults";
 import { PlanStatusBanner } from "./PlanStatusBanner";
 import { TodayCache } from "./TodayCache";
 
@@ -103,6 +105,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const unreadCount = await getUnreadCount();
   const trialNotice = ctx.role === "owner" ? await getTrialNotice(createAdminClient(), ctx.shopId) : null;
+  const review = ctx.role === "owner" ? await messagesToReview(createAdminClient(), ctx.shopId) : null;
   const { data: planState } = ctx.role === "owner"
     ? await createAdminClient().from("shops").select("cancel_at, paused_until, deletion_scheduled_at").eq("id", ctx.shopId).maybeSingle()
     : { data: null };
@@ -110,7 +113,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <DashboardShell user={user} role={ctx.role} staffName={ctx.staffName} unreadCount={unreadCount} accessStatus={ctx.accessStatus} initialDark={(await cookies()).get("portal-theme")?.value !== "light"}>
       {planState && (planState.cancel_at || planState.paused_until) && <PlanStatusBanner cancelAt={planState.cancel_at} pausedUntil={planState.paused_until} deletionAt={planState.deletion_scheduled_at} />}
-      {trialNotice && <TrialEndNotice notice={trialNotice} />}
+      {trialNotice && !review && <TrialEndNotice notice={trialNotice} />}
+      {review && <MessagesReview items={review} />}
       <ShopTzProvider tz={ctx.timezone}>
         <TodayCache />
         {children}

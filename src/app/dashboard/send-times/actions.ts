@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthUser, getShopContext } from "@/lib/dashboard/shop";
 import { getAvailableSlots } from "@/app/book/[handle]/actions";
 import { twilioConfigured } from "@/lib/twilio";
+import { optedOutEmails } from "@/lib/unsubscribe";
 import { sendAutopilotEmail } from "@/lib/resend";
 import { toE164 } from "@/lib/phone";
 import { SITE_URL } from "@/lib/seo/facts";
@@ -65,6 +66,7 @@ export async function sendTimes(input: {
   const group = input.recipients.length > 1;
   const { data: optOuts } = await admin.from("sms_opt_outs").select("phone").in("phone", input.recipients.map((r) => toE164(r.phone)).filter((p): p is string => Boolean(p)));
   const blocked = new Set((optOuts ?? []).map((o) => o.phone as string));
+  const unsubscribed = group ? await optedOutEmails(admin, ctx.shopId) : new Set<string>();
   const consented = group ? await consentedKeys(admin, ctx.shopId) : null;
 
   let sent = 0, skipped = 0;
@@ -80,8 +82,8 @@ export async function sendTimes(input: {
     if (phone && twilioConfigured() && !blocked.has(phone)) {
       ok = !(await sendShopSms(ctx.shopId, phone, group ? `${text}\nReply STOP to opt out.` : text, { marketing: group })).error;
     }
-    if (r.email) {
-      const res = await sendAutopilotEmail(r.email, { shopName: shop.name as string, subject: `Open times at ${shop.name}`, text: text.replace(link, "").trim(), ctaLabel: "Pick a time", ctaUrl: link });
+    if (r.email && !unsubscribed.has(r.email.trim().toLowerCase())) {
+      const res = await sendAutopilotEmail(r.email, { shopId: ctx.shopId, shopName: shop.name as string, subject: `Open times at ${shop.name}`, text: text.replace(link, "").trim(), ctaLabel: "Pick a time", ctaUrl: link });
       ok = ok || !res.error;
     }
     if (ok) sent++; else skipped++;

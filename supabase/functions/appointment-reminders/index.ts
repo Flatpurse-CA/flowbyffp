@@ -18,9 +18,9 @@ const FROM = Deno.env.get("RESEND_FROM_EMAIL") ?? "FlatPurse Flow <onboarding@re
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 
-function formatWhen(startsAt: string) {
+function formatWhen(startsAt: string, tz: string | null) {
   return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Edmonton", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+    timeZone: tz ?? "America/Edmonton", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
   }).format(new Date(startsAt));
 }
 
@@ -48,8 +48,10 @@ Deno.serve(async () => {
 
   const { data: appts, error } = await supabase
     .from("appointments")
-    .select("id, shop_id, client_email, service_name, starts_at, stylist_name")
+    .select("id, shop_id, client_email, service_name, starts_at, stylist_name, shops!inner(name, timezone, street_address, city, province, phone, reminder_24h_enabled)")
     .eq("status", "confirmed")
+    // Settings > Notifications: the owner can turn this reminder off.
+    .eq("shops.reminder_24h_enabled", true)
     .is("reminder_sent_at", null)
     .not("client_email", "is", null)
     .gte("starts_at", windowStart.toISOString())
@@ -63,12 +65,7 @@ Deno.serve(async () => {
 
   for (const appt of appts ?? []) {
     try {
-      const { data: shop } = await supabase
-        .from("shops")
-        .select("name, street_address, city, province, phone")
-        .eq("id", appt.shop_id)
-        .maybeSingle();
-      if (!shop) continue;
+      const shop = appt.shops as unknown as { name: string; timezone: string | null; street_address: string | null; city: string | null; province: string | null; phone: string | null };
 
       const address = [shop.street_address, shop.city, shop.province].filter(Boolean).join(", ");
       const mapsUrl = address ? `https://maps.google.com/?q=${encodeURIComponent(address)}` : null;
@@ -77,7 +74,7 @@ Deno.serve(async () => {
         shopName: shop.name,
         serviceName: appt.service_name,
         stylistName: appt.stylist_name,
-        when: formatWhen(appt.starts_at),
+        when: formatWhen(appt.starts_at, shop.timezone),
         address,
         mapsUrl,
         shopPhone: shop.phone,

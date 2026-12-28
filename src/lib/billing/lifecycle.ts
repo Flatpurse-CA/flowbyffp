@@ -4,7 +4,7 @@ import { fmtDate, ownerContact } from "@/lib/billing/notices";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://flow.flatpurse.com";
-const BILLING_URL = `${SITE}/dashboard/settings?tab=billing`;
+const BILLING_URL = `${SITE}/dashboard/settings?tab=Billing`;
 const EXPORT_URL = `${SITE}/api/account/export`;
 const DELETE_URL = `${SITE}/dashboard/settings/delete`;
 

@@ -24,7 +24,7 @@ export type ClientReferralRow = {
 };
 
 const card: React.CSSProperties = { background: "var(--dsurface1)", border: "1px solid var(--dw07)", borderRadius: 16 };
-const MESSAGE = "I run my shop on FlatPurse Flow: bookings, Tap to Pay and AI that rebooks no-shows. Sign up with my link and we both get a free month:";
+const MESSAGE = "I run my shop on FlatPurse Flow: bookings, payments and AI that rebooks no-shows. Sign up with my link and we both get a free month:";
 
 export function ReferralsClient({ link, rows, clientReferrals }: {
   link: string; rows: ReferralRow[];

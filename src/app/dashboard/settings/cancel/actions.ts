@@ -12,7 +12,7 @@ import { fmtDate, ownerContact, trialStats } from "@/lib/billing/notices";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://flow.flatpurse.com";
-const BILLING_URL = `${SITE}/dashboard/settings?tab=billing`;
+const BILLING_URL = `${SITE}/dashboard/settings?tab=Billing`;
 
 export type CancelReason = "expensive" | "not_using" | "seasonal" | "missing_feature" | "switching" | "technical" | "closing" | "other";
 export type OfferKind = "downgrade_starter" | "half_off_2m" | "free_month" | "pause" | "none";

@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ClipboardList, Store, CreditCard,
   LogOut, ChevronLeft, ChevronRight, Menu, X,
   Sun, Moon, User as UserIcon, Settings, Mail, Inbox,
-  BarChart3, GitFork, Zap, ShieldAlert, Flag, FlaskConical, Activity, History, FileText,
+  BarChart3, ToggleRight, GitFork, Zap, ShieldAlert, Flag, FlaskConical, Activity, History, FileText,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { adminLogout } from "@/app/admin/actions";
@@ -39,6 +39,7 @@ const NAV = [
   { icon: GitFork,         href: "/admin/cohorts",            label: "Cohort Analysis"   },
   { icon: Zap,             href: "/admin/autopilot-activity", label: "AutoPilot Activity"},
   { icon: PhoneCall,       href: "/admin/voice",              label: "Flow Voice"        },
+  { icon: ToggleRight,     href: "/admin/defaults",           label: "Smart Defaults"    },
   { icon: Mail,            href: "/admin/messages",           label: "Message Log"       },
   { icon: ShieldAlert,     href: "/admin/payments-risk",      label: "Payments Risk"     },
   { icon: Flag,            href: "/admin/feature-flags",      label: "Feature Flags"     },

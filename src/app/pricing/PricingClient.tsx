@@ -33,7 +33,8 @@ const PRODUCTS: Row[] = [
   ["Online booking and calendar", Y, Y, Y],
   ["Client profiles and history", Y, Y, Y],
   ["Deposits, tips and payments", Y, Y, Y],
-  ["Tap to Pay on your phone", Y, Y, Y],
+  ["Payment by QR code, text link or card reader", Y, Y, Y],
+  ["Tap to Pay on iPhone and Android", "Coming soon", "Coming soon", "Coming soon"],
   ["Canadian sales tax", Y, Y, Y],
   ["Daily Brief", N, Y, Y],
   ["Automatic client segments", N, Y, Y],
@@ -51,9 +52,9 @@ const AUTOPILOT: Row[] = [
 ];
 const SERVICES: Row[] = [
   ["Commission", "0%", "0%", "0%"],
-  ["Interac debit, tapped", "30¢ flat", "30¢ flat", "30¢ flat"],
-  ["Credit card, tapped", "2.7% + 20¢", "2.7% + 20¢", "2.7% + 20¢"],
-  ["Card online", "2.9% + 30¢", "2.9% + 30¢", "2.9% + 30¢"],
+  ["QR code, text link or deposit", "2.9% + 30¢", "2.9% + 30¢", "2.9% + 30¢"],
+  ["Credit card on a card reader", "2.7% + 5¢", "2.7% + 5¢", "2.7% + 5¢"],
+  ["Interac on a card reader", "15¢", "15¢", "15¢"],
   ["Client list import", Y, Y, Y],
 ];
 
@@ -244,12 +245,13 @@ export default function PricingClient({ foundersOpen }: { foundersOpen: boolean 
           <table className="fpp-fees">
             <thead><tr><th scope="col">Payment</th><th scope="col">Rate for Canadian cards</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Interac debit, tapped</th><td>30¢ flat</td></tr>
-              <tr><th scope="row">Credit card, tapped</th><td>2.7% + 20¢</td></tr>
-              <tr><th scope="row">Card online</th><td>2.9% + 30¢</td></tr>
+              <tr><th scope="row">QR code, text link or deposit</th><td>2.9% + 30¢</td></tr>
+              <tr><th scope="row">Credit card on a card reader</th><td>2.7% + 5¢</td></tr>
+              <tr><th scope="row">Interac on a card reader</th><td>15¢</td></tr>
+              <tr><th scope="row">Tap to Pay, coming soon</th><td>2.7% + 20¢, Interac 30¢</td></tr>
             </tbody>
           </table>
-          <p className="fpp-small">Take taps right on your phone. No card reader to buy. Cards issued outside Canada cost more.</p>
+          <p className="fpp-small">Take payment at the chair by QR code, text link or card reader. Tap to Pay on iPhone and Android coming soon. Cards issued outside Canada cost more.</p>
         </div>
       </section>
 

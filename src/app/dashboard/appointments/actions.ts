@@ -1,7 +1,9 @@
 "use server";
 
 import { logShopAction } from "@/lib/audit";
-import { computeTax, shopTaxSettings, type TaxBreakdown } from "@/lib/tax";
+import type { TaxBreakdown } from "@/lib/tax";
+import { closeOpenCharge, finishVisit, loadCheckout } from "@/lib/checkout/settle";
+import { cleanTip } from "@/lib/checkout/totals";
 
 import { normalizePhoneForStorage } from "@/lib/phone";
 import { pgrstQuote } from "@/lib/postgrest";
@@ -10,19 +12,15 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireShop, getCurrentShopId, getShopContext } from "@/lib/dashboard/shop";
 import { attributeAutopilotRevenue, unattributeAutopilotRevenue } from "@/lib/dashboard/autopilotAttribution";
-import { stripe } from "@/lib/stripe";
-import { applicationFeeParam } from "@/lib/billing/platformFee";
 import { amountFor, newManageToken, type FeeMode } from "@/lib/booking/policy";
 import { chargeSavedCard } from "@/lib/booking/chargeFee";
 import { sendSms } from "@/lib/twilio";
 import { shopHasFeature } from "@/lib/dashboard/plan";
-import { getRequestOrigin } from "@/lib/requestOrigin";
 import {
   sendBookingConfirmedEmail,
   sendBookingDeclinedEmail,
   sendBookingCancelledEmail,
   sendBookingRescheduledEmail,
-  sendReviewRequestEmail,
   sendNoShowEmail,
 } from "@/lib/resend";
 
@@ -312,58 +310,30 @@ export async function cancelAppointment(id: string) {
   }
 }
 
+/** Cash, or a card tapped in the phone app: staff took the money, so record it now. */
 export async function completeAppointment(
   id: string,
-  input: { tipAmount: number; paymentMethod: string; paidAmount: number },
-) {
-  const { supabase, shopId } = await requireShop();
-
-  // Record the tax on the full service price from the shop's own settings,
-  // not from whatever the client screen sent.
-  const [{ data: shopTax }, { data: current }] = await Promise.all([
-    supabase.from("shops").select("province, province_code, tax_registered, pst_on_services, tax_inclusive").eq("id", shopId).maybeSingle(),
-    supabase.from("appointments").select("price, service_name").eq("id", id).eq("shop_id", shopId).maybeSingle(),
-  ]);
-  let taxFields: { tax_amount: number; tax_breakdown: TaxBreakdown } | Record<string, never> = {};
-  if (shopTax && current) {
-    const { data: exempt } = await supabase.from("services").select("id").eq("shop_id", shopId).eq("name", current.service_name).eq("tax_exempt", true).limit(1);
-    const breakdown = computeTax(shopTaxSettings(shopTax), [{ amount: Number(current.price), kind: "service", exempt: Boolean(exempt?.length) }]);
-    taxFields = { tax_amount: breakdown.tax, tax_breakdown: breakdown };
-  }
-
-  const { data: appt, error } = await supabase
-    .from("appointments")
-    .update({
-      status: "completed",
-      ...taxFields,
-      tip_amount: input.tipAmount,
-      payment_method: input.paymentMethod,
-      paid_amount: input.paidAmount,
-      completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .eq("shop_id", shopId)
-    .select("client_email")
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  revalidatePath("/dashboard/appointments");
-
-  if (appt?.client_email) {
-    const shop = await getShopEmailContext(supabase, shopId);
-    if (shop?.handle) {
-      try {
-        const origin = await getRequestOrigin();
-        await sendReviewRequestEmail(appt.client_email as string, {
-          shopName: shop.name,
-          reviewUrl: `${origin}/book/${shop.handle}`,
-        });
-      } catch {
-        // Non-fatal — completion already succeeded.
-      }
+  input: { tipAmount: number; paymentMethod: "cash" | "tap" },
+): Promise<{ error?: string }> {
+  const { shopId } = await requireShop();
+  const tip = cleanTip(input.tipAmount);
+  if (tip === null) return { error: "Check the tip amount" };
+  const admin = createAdminClient();
+  const c = await loadCheckout(admin, { id, shopId });
+  if (!c) return { error: "Booking not found" };
+  if (input.paymentMethod === "cash") {
+    // A pay page left open on the client's phone must not charge them after they paid cash.
+    try {
+      if (await closeOpenCharge(admin, c) === "paid") { revalidatePath("/dashboard/appointments"); return { error: "This client already paid by card, so the visit is closed. Don't take cash." }; }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "Try again in a few seconds" };
     }
   }
+  const r = await finishVisit(admin, { appointmentId: id, shopId, tip, collected: c.due + tip, method: input.paymentMethod });
+  if (r.error) return { error: r.error };
+  if (!r.done) return { error: "This visit is already paid and closed" };
+  revalidatePath("/dashboard/appointments");
+  return {};
 }
 
 export async function markNoShow(id: string) {
@@ -396,49 +366,6 @@ export async function markNoShow(id: string) {
     }
   }
   return { feeAvailable };
-}
-
-// Real Stripe Payment Link, created on the shop's own connected account —
-// same { stripeAccount } convention as the Tap to Pay terminal routes
-// (src/app/api/terminal/create-payment-intent/route.ts). Replaces what was
-// previously a fake "Sending payment link…" simulation with no backend call.
-export async function sendAppointmentPaymentLink(
-  appointmentId: string,
-  input: { amount: number; clientName: string; clientPhone: string | null; serviceName: string },
-): Promise<{ error?: string; url?: string }> {
-  const { supabase, shopId } = await requireShop();
-
-  const { data: shop } = await supabase.from("shops").select("stripe_account_id, country, name").eq("id", shopId).maybeSingle();
-  const stripeAccountId = shop?.stripe_account_id as string | undefined;
-  if (!stripeAccountId) return { error: "Connect Stripe in Settings before sending payment links" };
-  if (!input.clientPhone) return { error: "This client has no phone number on file to text the link to" };
-
-  const currency = (shop?.country as string | undefined)?.trim().toLowerCase() === "united states" ? "usd" : "cad";
-
-  try {
-    const link = await stripe().paymentLinks.create(
-      {
-        line_items: [{
-          price_data: {
-            currency,
-            product_data: { name: `${input.serviceName} — ${shop?.name ?? "Appointment"}` },
-            unit_amount: Math.round(input.amount * 100),
-          },
-          quantity: 1,
-        }],
-        ...(await applicationFeeParam(shopId, Math.round(input.amount * 100))),
-        metadata: { appointment_id: appointmentId, shop_id: shopId },
-      },
-      { stripeAccount: stripeAccountId },
-    );
-
-    const { error: smsError } = await sendSms(input.clientPhone, `Hi ${input.clientName.split(" ")[0]}, here's your payment link for ${input.serviceName}: ${link.url}`);
-    if (smsError) return { error: `Link created but the text didn't send: ${smsError}`, url: link.url };
-
-    return { url: link.url };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : "Couldn't create the payment link" };
-  }
 }
 
 export async function sendAppointmentReceipt(input: { clientPhone: string | null; clientName: string; serviceName: string; amount: number; appointmentId?: string }): Promise<{ error?: string }> {

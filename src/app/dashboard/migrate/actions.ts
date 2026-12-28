@@ -58,14 +58,17 @@ export async function importChunk(importId: string, kind: ImportKind, rows: unkn
   if (!Array.isArray(rows) || rows.length > MAX_CHUNK) throw new Error("Bad chunk");
 
   if (kind === "staff") {
-    const { data: existing } = await admin.from("staff").select("full_name").eq("shop_id", shopId);
+    const [{ data: existing }, { data: shop }] = await Promise.all([
+      admin.from("staff").select("full_name").eq("shop_id", shopId),
+      admin.from("shops").select("default_commission_type").eq("id", shopId).maybeSingle(),
+    ]);
     const seen = new Set((existing ?? []).map(s => (s.full_name as string).toLowerCase()));
     const out = [];
     for (const r of rows as NStaff[]) {
       const name = str(r.name, 120);
       if (!name || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
-      out.push({ shop_id: shopId, import_id: importId, full_name: name, email: str(r.email, 254), role: str(r.role, 80) });
+      out.push({ shop_id: shopId, import_id: importId, full_name: name, email: str(r.email, 254), role: str(r.role, 80), commission_type: shop?.default_commission_type ?? "percent" });
     }
     if (out.length) {
       const { error } = await admin.from("staff").insert(out);

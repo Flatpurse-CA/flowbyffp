@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { stripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getShopContext } from "@/lib/dashboard/shop";
+import { logShopAction } from "@/lib/audit";
+import { changeTrialPlan } from "@/lib/billing/subscription";
+import type { BillablePlanKey } from "@/lib/plans";
 
 /** One-time 7-day trial extension for shops that barely used Flow (spec 12, zero-value fallback). */
 export async function extendTrial(): Promise<{ error?: string }> {
@@ -26,6 +29,18 @@ export async function extendTrial(): Promise<{ error?: string }> {
   }
 
   await admin.from("shops").update({ billing_notices: { ...notices, trial_extended: new Date().toISOString() } }).eq("id", ctx.shopId);
+  revalidatePath("/dashboard", "layout");
+  return {};
+}
+
+/** The plan picked on the trial-end screen. Nothing is charged until the trial ends. */
+export async function chooseTrialPlan(plan: BillablePlanKey): Promise<{ error?: string }> {
+  const ctx = await getShopContext();
+  if (!ctx || ctx.role !== "owner") return { error: "Only the owner can do this" };
+  if (!["starter", "pro", "pro_plus"].includes(plan)) return { error: "Pick a plan" };
+  const r = await changeTrialPlan(createAdminClient(), ctx.shopId, plan);
+  if (r.error) return r;
+  await logShopAction("trial_plan_chosen", { plan });
   revalidatePath("/dashboard", "layout");
   return {};
 }

@@ -47,16 +47,16 @@ function assertNative() {
   }
 }
 
-// Full in-person charge flow for a given amount, tied to an appointment.
+// Full in-person charge flow for one appointment. The server works out the amount.
 // Discovers + connects to this iPhone's own Tap to Pay reader, then walks
-// the customer through tapping their card, then captures the charge.
-export async function chargeInPerson(opts: { amount: number; appointmentId?: string; locationId: string }) {
+// the customer through tapping their card.
+export async function chargeInPerson(opts: { appointmentId: string; tip: number; locationId: string }) {
   assertNative();
 
   const createRes = await fetch("/api/terminal/create-payment-intent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ amount: opts.amount, appointmentId: opts.appointmentId }),
+    body: JSON.stringify({ appointmentId: opts.appointmentId, channel: "tap", tip: opts.tip }),
   });
   const createData = await createRes.json();
   if (!createRes.ok) throw new Error(createData.error ?? "Failed to create payment");
@@ -65,13 +65,6 @@ export async function chargeInPerson(opts: { amount: number; appointmentId?: str
 
   const collected = await TerminalNative.collectAndConfirmPayment({ clientSecret: createData.clientSecret });
 
-  const captureRes = await fetch("/api/terminal/capture-payment-intent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentIntentId: collected.paymentIntentId }),
-  });
-  const captureData = await captureRes.json();
-  if (!captureRes.ok) throw new Error(captureData.error ?? "Failed to capture payment");
-
-  return captureData;
+  // The payment captures itself; checkout then asks the server to record it.
+  return collected;
 }

@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getShopContext } from "@/lib/dashboard/shop";
+import { enqueueJob } from "@/lib/scheduler";
+import { logShopAction } from "@/lib/audit";
+import { DEFAULTS_COLUMNS, SMART_DEFAULTS, defaultsState, patchFor, type DefaultKey, type DefaultsRow } from "@/lib/smartDefaults";
 
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
@@ -61,6 +64,12 @@ async function pickHandle(admin: ReturnType<typeof createAdminClient>, shopId: s
 
 const TIME = /^\d{2}:\d{2}$/;
 
+/** The values behind the switches, from the Smart Defaults spec. */
+const NEW_SHOP = {
+  deposit_mode: "percent", deposit_value: 20, deposit_rule: "smart", deposit_over_minutes: 60,
+  tip_presets: [15, 18, 20], review_delay_hours: 2,
+};
+
 export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?: string; handle?: string }> {
   const ctx = await getShopContext();
   if (!ctx) return { error: "Your session ended. Log in again." };
@@ -114,15 +123,29 @@ export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?
   const { error: hoursError } = await supabase.from("business_hours").upsert(hours, { onConflict: "shop_id,weekday" });
   if (hoursError) return { error: hoursError.message };
 
-  // AutoPilot: the plan turns on recovery, slot filler and rebooking; missed calls adds the AI Front Desk.
-  const flows: Record<string, boolean> = {
-    noshow_recovery_enabled: true,
-    filler_enabled: true,
-    winback_enabled: true,
-  };
-  if (a.leak === "missed") flows.frontdesk_enabled = true;
-  const { error: flowError } = await supabase.from("shops").update(flows).eq("id", shopId);
-  if (flowError) return { error: flowError.message };
+  // Smart defaults: everything on for a new shop. Running setup again never overwrites the owner's own settings.
+  const { data: current } = await admin.from("shops").select(`${DEFAULTS_COLUMNS}, defaults_applied_at`).eq("id", shopId).maybeSingle();
+  if (!current) return { error: "Couldn't load your shop. Try again." };
+  if (!ctx.handle && !(current as unknown as { defaults_applied_at: string | null }).defaults_applied_at) {
+    const row = current as unknown as DefaultsRow;
+    const patch = { ...patchFor(Object.fromEntries(SMART_DEFAULTS.map((d) => [d.key, true])), row), ...NEW_SHOP };
+    const now = new Date();
+    const { error } = await admin.from("shops").update({
+      ...patch,
+      defaults_applied: defaultsState({ ...row, ...patch } as DefaultsRow),
+      defaults_applied_at: now.toISOString(),
+    }).eq("id", shopId);
+    if (error) return { error: "Couldn't switch on your setup. Try again." };
+    // Records which defaults are still on 30 days from now (Admin > Defaults).
+    await enqueueJob("defaults.snapshot", new Date(now.getTime() + 30 * 86_400_000), { shopId }, { shopId, dedupeKey: `defaults.snapshot:${shopId}` });
+  }
+  // Missed calls and messages were the biggest leak, so the AI Front Desk goes on too.
+  if (a.leak === "missed") {
+    const { error } = await supabase.from("shops").update({ frontdesk_enabled: true }).eq("id", shopId);
+    if (error) return { error: error.message };
+  }
+
+  const { data: existing } = await admin.from("shops").select("onboarding").eq("id", shopId).maybeSingle();
 
   // Answers + voice (migration 0078). Missing columns must not block onboarding.
   const { error: extraError } = await supabase
@@ -130,6 +153,7 @@ export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?
     .update({
       message_tone: a.tone,
       onboarding: {
+        ...((existing?.onboarding as Record<string, unknown> | null) ?? {}),
         noShows: a.noShows,
         teamSize: a.teamSize,
         priceBand: a.priceBand,
@@ -150,12 +174,36 @@ export async function completeOnboarding(a: OnboardingAnswers): Promise<{ error?
   return { handle };
 }
 
+/** "Here's what Flow will do for you": keeps or switches off each default, and whether they have a card reader. */
+export async function saveDefaults(choices: Partial<Record<DefaultKey, boolean>>): Promise<{ error?: string }> {
+  const ctx = await getShopContext();
+  if (!ctx || ctx.role !== "owner") return { error: "Your session ended. Log in again." };
+  const admin = createAdminClient();
+  const { data: row } = await admin.from("shops").select(DEFAULTS_COLUMNS).eq("id", ctx.shopId).maybeSingle();
+  if (!row) return { error: "Couldn't load your shop. Try again." };
+  const now = defaultsState(row as unknown as DefaultsRow);
+  const changed = SMART_DEFAULTS.filter((d) => typeof choices[d.key] === "boolean" && choices[d.key] !== now[d.key]);
+  if (!changed.length) return {};
+  const { error } = await admin.from("shops").update(patchFor(Object.fromEntries(changed.map((d) => [d.key, choices[d.key]])), row as unknown as DefaultsRow)).eq("id", ctx.shopId);
+  if (error) return { error: "Couldn't save that. Try again." };
+  for (const d of changed) await logShopAction(choices[d.key] ? "feature_on" : "feature_off", { feature: d.title });
+  return {};
+}
+
+export async function saveReaderChoice(hasReader: boolean): Promise<void> {
+  await mergeOnboarding({ hasReader });
+}
+
 export async function saveAlertsChoice(on: boolean): Promise<void> {
+  await mergeOnboarding({ alerts: on });
+}
+
+async function mergeOnboarding(patch: Record<string, unknown>): Promise<void> {
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") return;
   const supabase = await createClient();
   const { data, error } = await supabase.from("shops").select("onboarding").eq("id", ctx.shopId).maybeSingle();
   if (error || !data) return;
   const current = (data.onboarding as Record<string, unknown> | null) ?? {};
-  await supabase.from("shops").update({ onboarding: { ...current, alerts: on } }).eq("id", ctx.shopId);
+  await supabase.from("shops").update({ onboarding: { ...current, ...patch } }).eq("id", ctx.shopId);
 }

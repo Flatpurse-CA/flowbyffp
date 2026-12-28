@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { listPayments } from "./actions";
 import { RefundButton } from "./RefundButton";
+import { StripePayments } from "./StripePayments";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const PAYOUT_HREF = "/api/payments/payout-report?days=30";
 import { getShopContext } from "@/lib/dashboard/shop";
@@ -21,6 +23,8 @@ const card: React.CSSProperties = {
 function fmtPrice(n: number) {
   return Number.isInteger(n) ? `C$${n}` : `C$${n.toFixed(2)}`;
 }
+
+const METHOD: Record<string, string> = { qr: "QR code", link: "Text link", reader: "Card reader", interac: "Interac", tap: "Tap to Pay", card: "Card online", cash: "Cash" };
 
 const STATUS_COLOR: Record<string, { fg: string; bg: string }> = {
   completed: { fg: "var(--dst-green-fg)", bg: "var(--dst-green-bg)" },
@@ -42,6 +46,8 @@ export default async function PaymentsPage() {
   rangeStart.setDate(rangeStart.getDate() - 90);
 
   const payments = ctx ? await listPayments(rangeStart.toISOString(), now.toISOString()) : [];
+
+  const { data: shop } = ctx?.role === "owner" ? await createAdminClient().from("shops").select("stripe_connected").eq("id", ctx.shopId).maybeSingle() : { data: null };
 
   const tipsByStaff = Object.entries(payments.reduce<Record<string, number>>((m, p) => {
     if (p.tipAmount) m[p.staffName ?? "Unassigned"] = (m[p.staffName ?? "Unassigned"] ?? 0) + p.tipAmount;
@@ -87,7 +93,7 @@ export default async function PaymentsPage() {
       {payments.length === 0 ? (
         <div style={{ ...card, textAlign: "center", padding: "40px 20px" }}>
           <Wallet size={22} color="var(--dw25)" style={{ display: "block", margin: "0 auto 10px" }} />
-          <p style={{ color: "var(--dw3)", fontSize: 13, margin: 0 }}>No payments recorded yet — they&apos;ll show up here once a booking is paid or deposited.</p>
+          <p style={{ color: "var(--dw3)", fontSize: 13, margin: 0 }}>No payments yet. They show up here once a client pays or leaves a deposit.</p>
         </div>
       ) : (
         <div style={{ background: "var(--dsurface1)", border: "1px solid var(--dw07)", borderRadius: 16, overflowX: "auto" }}>
@@ -110,14 +116,14 @@ export default async function PaymentsPage() {
                     <td style={{ padding: "12px 16px", color: "var(--dtext)", fontSize: 13, fontWeight: 600 }}>{p.clientName}</td>
                     <td style={{ padding: "12px 16px", color: "var(--dw55)", fontSize: 12.5 }}>{p.serviceName}</td>
                     <td style={{ padding: "12px 16px", color: "var(--dw35)", fontSize: 12 }}>{fmtDate(p.startsAt)}</td>
-                    <td style={{ padding: "12px 16px", color: "var(--dw45)", fontSize: 12.5, textTransform: "capitalize" }}>{p.paymentMethod ?? "-"}</td>
+                    <td style={{ padding: "12px 16px", color: "var(--dw45)", fontSize: 12.5 }}>{p.paymentMethod ? METHOD[p.paymentMethod] ?? p.paymentMethod : ""}</td>
                     <td style={{ padding: "12px 16px" }}>
                       <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 9px", borderRadius: 20, letterSpacing: "0.03em", textTransform: "uppercase", color: statusColor.fg, background: statusColor.bg }}>
                         {p.status === "deposit" ? "Deposit" : p.status}
                       </span>
                     </td>
                     <td style={{ padding: "12px 16px", color: "var(--dtext)", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>
-                      {fmtPrice(amount)}{p.tipAmount ? <span style={{ color: "var(--dw35)", fontWeight: 500 }}> + {fmtPrice(p.tipAmount)} tip</span> : ""}
+                      {fmtPrice(amount)}{p.tipAmount ? <span style={{ display: "block", color: "var(--dw6, var(--dw7))", fontWeight: 500, fontSize: 12.5 }}>{fmtPrice(p.tipAmount)} of it tip</span> : ""}
                       {p.refundedAmount > 0 && <span style={{ display: "block", color: "rgb(220,38,38)", fontWeight: 600, fontSize: 11.5 }}>-{fmtPrice(p.refundedAmount)} refunded</span>}
                     </td>
                     {isOwner && <td style={{ padding: "12px 16px" }}>{p.paidAmount ? <RefundButton appointmentId={p.id} max={Math.round((p.paidAmount - p.refundedAmount) * 100) / 100} /> : null}</td>}
@@ -128,6 +134,8 @@ export default async function PaymentsPage() {
           </table>
         </div>
       )}
+
+      {shop?.stripe_connected && <StripePayments />}
     </div>
   );
 }

@@ -9,6 +9,6 @@ export default async function CancelPage() {
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") redirect("/dashboard");
   const data = await getCancelContext();
-  if (!data) redirect("/dashboard/settings?tab=billing");
+  if (!data) redirect("/dashboard/settings?tab=Billing");
   return <CancelFlow data={data} />;
 }

@@ -157,10 +157,11 @@ export async function inviteStaff(input: { fullName: string; role?: string; emai
     .eq("shop_id", shopId);
 
   const color = PALETTE[(count ?? 0) % PALETTE.length];
+  const { data: shopRow } = await supabase.from("shops").select("default_commission_type").eq("id", shopId).maybeSingle();
 
   const { data: created, error } = await supabase
     .from("staff")
-    .insert({ shop_id: shopId, full_name: input.fullName, role: input.role || null, color })
+    .insert({ shop_id: shopId, full_name: input.fullName, role: input.role || null, color, commission_type: shopRow?.default_commission_type ?? "percent" })
     .select("id")
     .single();
 

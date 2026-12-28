@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { HELD_CITIES, LOCAL_PAGES, PUBLISHED_PAGES, getLocalPage } from "@/lib/seo/localPages";
-import { RATES } from "@/lib/seo/facts";
+import { RATE_LINE } from "@/lib/seo/facts";
 import { seoMetadata } from "@/lib/seo/metadata";
 import { SeoShell, SeoCta, Related, FounderQuote, faqLd } from "@/components/seo/SeoShell";
 import BlockF from "@/components/seo/BlockF";
@@ -65,7 +65,7 @@ export default async function LocalPage({ params }: { params: Promise<{ slug: st
       <FounderQuote />
 
       <h2>No marketplace commission</h2>
-      <p>Flow never takes a cut when a new client books you. Card payments are Stripe&apos;s standard rates, paid by your shop: {RATES.tappedCredit} tapped, {RATES.interac} for Interac and {RATES.online} online.</p>
+      <p>Flow never takes a cut when a new client books you. {RATE_LINE} These are Stripe&apos;s standard rates, paid to Stripe.</p>
 
       <h2>Questions {city.name} {vertical.noun} owners ask</h2>
       <dl className="seo-faq">

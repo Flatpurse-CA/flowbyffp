@@ -34,11 +34,10 @@ export type Plan = {
 /**
  * Card rates are Stripe's standard Canadian pricing, paid by the shop's own
  * Stripe account and the same on every plan. Flow takes no cut of card
- * payments: in person it's 2.7% + 5¢ plus 15¢ per Tap to Pay authorization;
- * Interac is 15¢ plus the same 15¢.
+ * payments. Tap to Pay (2.7% + 20¢, Interac 30¢) comes with the native app.
  */
-export const CARD_FEE = "2.7% + 20¢ tapped in person · 2.9% + 30¢ online (Stripe's standard rates, paid to Stripe)";
-export const INTERAC_FEE = "30¢ flat per tap";
+export const CARD_FEE = "2.9% + 30¢ by QR code, text link or online · 2.7% + 5¢ on a card reader (Stripe's standard rates, paid to Stripe)";
+export const INTERAC_FEE = "15¢ on a card reader";
 
 export const NO_MARKETPLACE_FEE_NOTE = "No new-client or marketplace commission on any plan.";
 
@@ -54,7 +53,7 @@ export const PLANS: Plan[] = [
     priceLabel: "C$39/month or C$32/month billed annually",
     features: [
       "Bookings, calendar & online booking page",
-      "Payments & Tap to Pay on iPhone",
+      "Payments by QR code, text link or card reader",
       "Client CRM & appointment history",
       "Appointment reminders & reviews",
       "Up to 2 Team Members",

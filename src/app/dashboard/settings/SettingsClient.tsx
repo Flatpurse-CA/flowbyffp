@@ -6,12 +6,14 @@ import Link from "next/link";
 import {
   Copy, Check, Link2, Bell, CreditCard, Shield, Building2,
   Wallet, Clock, Receipt, Zap, Camera,
-  ChevronDown, ChevronUp,
+  CalendarCheck,
 } from "lucide-react";
 import { updateBusinessHours, startStripeOnboarding, startCheckout, openBillingPortal, setFlowEnabled, updateNotificationPrefs, updateTaxSettings, updateBusinessProfile, updateShopImage, type BusinessHourRow, type BillingStatus, type BusinessProfile, type FlowKey, type NotificationPrefs } from "./actions";
 import { PLANS, NO_MARKETPLACE_FEE_NOTE, type BillingInterval } from "@/lib/plans";
 import { PROVINCES, computeTax, describeRates, getProvince, type ShopTaxSettings } from "@/lib/tax";
 import { deepen } from "@/lib/dashboard/deepen";
+import { DASH_ROWS, SmartDefaultRow } from "@/components/SmartDefaultRow";
+import { ActivityLink, BookingsSettings, ClientMessages, PaymentsSettings, type SmartSettingsData } from "./SmartSettings";
 
 // Plain link (not next/link): it downloads a file.
 const EXPORT_HREF = "/api/account/export";
@@ -65,20 +67,14 @@ function Field({ label, value, onChange, type = "text", readOnly, placeholder, h
   );
 }
 
-function Toggle({ label, sub, on, onToggle }: { label: string; sub: string; on: boolean; onToggle?: () => void }) {
-  // Uncontrolled by default (own local state) when no onToggle is passed —
-  // some tabs (e.g. Payments deposit/gratuity) intentionally still don't
-  // persist. Notifications passes onToggle and drives `on` from real state.
-  const [active, setActive] = useState(on);
-  const isControlled = onToggle !== undefined;
-  const displayActive = isControlled ? on : active;
+function Toggle({ label, sub, on: displayActive, onToggle }: { label: string; sub: string; on: boolean; onToggle: () => void }) {
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 0", borderBottom: "1px solid var(--dw04)" }}>
       <div>
         <p style={{ color: "var(--dtext)", fontSize: 13.5, fontWeight: 600, margin: "0 0 2px" }}>{label}</p>
         <p style={{ color: "var(--dw35)", fontSize: 12, margin: 0 }}>{sub}</p>
       </div>
-      <button onClick={() => isControlled ? onToggle() : setActive(v => !v)} style={{
+      <button type="button" role="switch" aria-checked={displayActive} aria-label={label} onClick={onToggle} style={{
         width: 42, height: 24, borderRadius: 12, border: "none", cursor: "pointer",
         background: displayActive ? "rgb(109,40,217)" : "var(--dw12)",
         position: "relative", transition: "background 0.2s", flexShrink: 0,
@@ -111,6 +107,7 @@ function SaveBar({ onSave, onDiscard, saving, saved, error }: {
 const TABS = [
   { label: "Business",      Icon: Building2  },
   { label: "Payments",      Icon: Wallet     },
+  { label: "Bookings",      Icon: CalendarCheck },
   { label: "Hours",         Icon: Clock      },
   { label: "Tax & GST",     Icon: Receipt    },
   { label: "AutoPilot",     Icon: Zap        },
@@ -127,16 +124,14 @@ type Flow = {
   enabled: boolean; channel: string; delay: string;
 };
 
-// channel reflects how each flow's edge function actually sends today (all via
-// Resend email — see supabase/functions/autopilot-{nightly,engine}) except
-// frontdesk, which genuinely uses Twilio SMS when a client texts in.
+// Timing matches src/lib/autopilot/engine.ts, which sends by text and email.
 const INITIAL_FLOWS: Flow[] = [
-  { key:"rebooking",   name:"Rebooking reminder",   description:"Nudge clients to book when they're due",                  enabled:true,  channel:"Email", delay:"28 days after last visit"   },
-  { key:"noshow",      name:"No-show recovery",      description:"Re-engage clients who missed their appointment",          enabled:true,  channel:"Email", delay:"2 hours after no-show"      },
-  { key:"winback",     name:"30-day win-back",        description:"Bring back clients who haven't visited in a month",      enabled:true,  channel:"Email", delay:"30 days of inactivity"      },
-  { key:"birthday",    name:"Birthday offer",         description:"Automatic birthday treat to loyal clients",              enabled:true,  channel:"Email", delay:"3 days before birthday"     },
-  { key:"lastminute",  name:"Last-minute slot filler","description":"Fill cancellations with nearby available clients",     enabled:false, channel:"Email", delay:"On cancellation"            },
-  { key:"frontdesk",   name:"AI front desk",          description:"Instantly respond to client messages 24/7",             enabled:false, channel:"SMS",   delay:"Immediate"                  },
+  { key:"noshow",      name:"No-Show Recovery",         description:"Messages clients who missed a visit so they can rebook",      enabled:true,  channel:"Text and email", delay:"1 hour after the missed visit" },
+  { key:"lastminute",  name:"Last-Minute Slot Filler",  description:"Offers a cancelled spot to clients who are due a visit",       enabled:false, channel:"Text and email", delay:"When a spot in the next 48 hours opens" },
+  { key:"winback",     name:"30-Day Win-Back",          description:"Invites back clients who haven't visited in 30 days",          enabled:true,  channel:"Text and email", delay:"30 days after the last visit" },
+  { key:"rebooking",   name:"Rebooking reminders",      description:"Nudges regulars when they're due, based on how often they come", enabled:true, channel:"Text and email", delay:"When a regular is due" },
+  { key:"birthday",    name:"Birthday offer",           description:"Sends a birthday treat to clients with a birthday on file",    enabled:true,  channel:"Text and email", delay:"7 days before the birthday" },
+  { key:"frontdesk",   name:"AI Front Desk",            description:"Answers client messages day and night, using your services, prices, hours and booking link", enabled:false, channel:"Text and DM",    delay:"Right away" },
 ];
 
 // ─── Business hours ───────────────────────────────────────────────────────────
@@ -170,11 +165,12 @@ function buildHourRows(initial: BusinessHourRow[]): HourRow[] {
 
 const STAFF_LIMIT: Record<string, string> = { starter: "Up to 2 staff", pro: "Up to 6 staff", pro_plus: "Unlimited staff", enterprise: "Unlimited staff, 3+ locations" };
 
-export function SettingsClient({ shopId, initialBusinessHours, initialStripeConnected, initialBookingUrl, initialBilling, initialFlowFlags, initialNotificationPrefs, initialTax, initialBusinessProfile, initialProfileImageUrl, initialCoverImageUrl, twilioConfigured }: { shopId: string | null; initialBusinessHours: BusinessHourRow[]; initialStripeConnected: boolean; initialBookingUrl: string | null; initialBilling: BillingStatus | null; initialFlowFlags: Record<FlowKey, boolean>; initialNotificationPrefs: NotificationPrefs; initialTax: ShopTaxSettings & { taxNumber: string }; initialBusinessProfile: BusinessProfile; initialProfileImageUrl: string | null; initialCoverImageUrl: string | null; twilioConfigured: boolean }) {
+export function SettingsClient({ shopId, initialBusinessHours, initialStripeConnected, initialBookingUrl, initialBilling, initialFlowFlags, initialNotificationPrefs, initialTax, initialBusinessProfile, initialProfileImageUrl, initialCoverImageUrl, twilioConfigured, smart, flowPreviews }: { shopId: string | null; initialBusinessHours: BusinessHourRow[]; initialStripeConnected: boolean; initialBookingUrl: string | null; initialBilling: BillingStatus | null; initialFlowFlags: Record<FlowKey, boolean>; initialNotificationPrefs: NotificationPrefs; initialTax: ShopTaxSettings & { taxNumber: string }; initialBusinessProfile: BusinessProfile; initialProfileImageUrl: string | null; initialCoverImageUrl: string | null; twilioConfigured: boolean; smart: SmartSettingsData | null; flowPreviews: Partial<Record<FlowKey, string>> }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tabParam = searchParams.get("tab") as TabLabel | null;
-  const [tab, setTab]         = useState<TabLabel>(tabParam && TABS.some(t => t.label === tabParam) ? tabParam : "Business");
+  // Links in emails and the app use any letter case (?tab=billing).
+  const tabParam = searchParams.get("tab")?.toLowerCase();
+  const [tab, setTab]         = useState<TabLabel>(TABS.find(t => t.label.toLowerCase() === tabParam)?.label ?? "Business");
   const [copied, setCopied]   = useState(false);
   const [profile, setProfile] = useState<BusinessProfile>(initialBusinessProfile);
   const [bookingUrl, setBookingUrl] = useState(initialBookingUrl);
@@ -194,7 +190,6 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
   const [hours, setHours]     = useState<HourRow[]>(() => buildHourRows(initialBusinessHours));
   const [savingHours, setSavingHours] = useState(false);
   const [hoursSaved, setHoursSaved]   = useState(false);
-  const [expandedFlow, setExpandedFlow] = useState<FlowKey | null>(null);
   const [tax, setTax]                 = useState(initialTax);
   const taxProvince = getProvince(tax.provinceCode);
   const taxPreview = computeTax(tax, [{ amount: 120, kind: "service" }]);
@@ -609,15 +604,12 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
             )}
           </div>
 
-          <div style={card}>
-            <SectionLabel>Deposit & payment</SectionLabel>
-            <Toggle label="Require deposit at booking" sub="Clients pay 20% upfront to secure their appointment" on={true} />
-            <Toggle label="Show gratuity prompt"       sub="Offer tip options (10% / 15% / 20% / 25%) at checkout" on={true} />
-          </div>
-
-          <SaveBar />
+          {smart && <PaymentsSettings data={smart} connected={initialStripeConnected} />}
         </>
       )}
+
+      {/* ── Bookings ── */}
+      {tab === "Bookings" && smart && <BookingsSettings data={smart} />}
 
       {/* ── Hours ── */}
       {tab === "Hours" && (
@@ -741,106 +733,35 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
           <div style={{ background: "var(--dcard-l, rgba(139,92,246,0.06))", border: "1px solid var(--dcard-border-l, rgba(139,92,246,0.18))", borderRadius: 16, padding: "18px 22px", display: "flex", alignItems: "center", gap: 14 }}>
             <Zap size={20} color="var(--dviolet-text)" strokeWidth={2} />
             <div>
-              <p style={{ color: "var(--dpurple-text)", fontSize: 13.5, fontWeight: 700, margin: "0 0 2px" }}>AutoPilot is active</p>
-              <p style={{ color: "var(--dw38)", fontSize: 12.5, margin: 0 }}>Configure each flow below, changes take effect immediately.</p>
+              <p style={{ color: "var(--dpurple-text)", fontSize: 13.5, fontWeight: 700, margin: "0 0 2px" }}>{flows.filter(f => f.enabled).length} of {flows.length} flows on</p>
+              <p style={{ color: "var(--dw6, var(--dw7))", fontSize: 12.5, margin: 0 }}>Changes take effect right away.</p>
             </div>
           </div>
 
           <div style={card}>
             <SectionLabel>Automation flows</SectionLabel>
-            <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+            <div style={DASH_ROWS}>
               {flows.map((fl, i) => {
                 const locked = fl.key === "frontdesk" && !twilioConfigured;
+                const text = flowPreviews[fl.key];
                 return (
-                <div key={fl.key} style={{ borderBottom: i < flows.length - 1 ? "1px solid var(--dw04)" : "none" }}>
-
-                  {/* Row */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "15px 0" }}>
-                    {/* Toggle */}
-                    <button
-                      onClick={() => toggleFlow(fl.key)}
-                      disabled={flowSaving === fl.key || locked}
-                      style={{
-                        width: 38, height: 22, borderRadius: 11, border: "none", cursor: locked ? "not-allowed" : "pointer", flexShrink: 0,
-                        background: fl.enabled ? "rgb(109,40,217)" : "var(--dw1)",
-                        position: "relative", transition: "background 0.2s",
-                        opacity: flowSaving === fl.key || locked ? 0.5 : 1,
-                      }}>
-                      <span style={{ position: "absolute", top: 3, left: fl.enabled ? 18 : 3, width: 16, height: 16, borderRadius: "50%", background: "white", transition: "left 0.2s" }} />
-                    </button>
-
-                    <div style={{ flex: 1 }}>
-                      <p style={{ color: fl.enabled ? "var(--dtext)" : "var(--dw35)", fontSize: 13.5, fontWeight: 700, margin: "0 0 2px" }}>{fl.name}</p>
-                      <p style={{ color: "var(--dw3)", fontSize: 12, margin: 0 }}>
-                        {locked ? "Requires a connected SMS number — contact support to set this up." : fl.description}
-                      </p>
-                      {flowError?.key === fl.key && <p role="alert" style={{ color: "var(--dred-text)", fontSize: 12, margin: "4px 0 0" }}>{flowError.msg}</p>}
-                    </div>
-
-                    <div style={{ textAlign: "right", marginRight: 10 }}>
-                      <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 20, color: "var(--dw3)", background: "var(--dsurface3)" }}>
-                        {fl.channel}
-                      </span>
-                      <p style={{ color: "var(--dw22)", fontSize: 11, margin: "3px 0 0", whiteSpace: "nowrap" }}>{fl.delay}</p>
-                    </div>
-
-                    <button
-                      onClick={() => setExpandedFlow(expandedFlow === fl.key ? null : fl.key)}
-                      style={{ background: "var(--dsurface2)", border: "1px solid var(--dw07)", borderRadius: 8, width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
-                    >
-                      {expandedFlow === fl.key ? <ChevronUp size={13} color="var(--dw4)" /> : <ChevronDown size={13} color="var(--dw4)" />}
-                    </button>
-                  </div>
-
-                  {/* Expanded editor */}
-                  {expandedFlow === fl.key && (
-                    <div style={{ background: "var(--dsurface1)", border: "1px solid var(--dw06)", borderRadius: 12, padding: "16px 18px", marginBottom: 14, display: "flex", flexDirection: "column", gap: 14 }}>
-                      <div>
-                        <label style={{ color: "var(--dw38)", fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 6, letterSpacing: "0.03em", textTransform: "uppercase" }}>Message template</label>
-                        <textarea
-                          rows={3}
-                          defaultValue={
-                            fl.key === "rebooking"  ? "Hi {{first_name}}! It's been a while 💜 Ready to book your next appointment? Reply YES or tap: {{booking_link}}" :
-                            fl.key === "noshow"     ? "Hi {{first_name}}, we missed you today! Let's get you rebooked, tap here: {{booking_link}}" :
-                            fl.key === "winback"    ? "Hey {{first_name}}, it's been {{days_since}} days since we last saw you. We'd love to have you back! Book at: {{booking_link}}" :
-                            fl.key === "birthday"   ? "Happy birthday {{first_name}}! 🎂 Treat yourself, enjoy 15% off your next visit. Book at: {{booking_link}}" :
-                            fl.key === "lastminute" ? "Hi {{first_name}}! We just had a cancellation at {{time}} today, interested? Tap to grab the slot: {{booking_link}}" :
-                            "Hi! I'm the AI assistant for {{business_name}}. I can help you book, reschedule, or answer questions. What can I do for you?"
-                          }
-                          style={{ width: "100%", background: "var(--dsurface2)", border: "1px solid var(--dw08)", borderRadius: 10, padding: "10px 13px", color: "var(--dw75)", fontSize: 12.5, outline: "none", resize: "vertical", boxSizing: "border-box", fontFamily: "inherit", lineHeight: 1.6 }}
-                        />
-                        <p style={{ color: "var(--dw2)", fontSize: 11, margin: "5px 0 0" }}>Variables: {"{{first_name}}"} · {"{{days_since}}"} · {"{{booking_link}}"} · {"{{time}}"} · {"{{business_name}}"}</p>
-                      </div>
-                      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                        <div style={{ flex: 1 }}>
-                          <label style={{ color: "var(--dw38)", fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 6, letterSpacing: "0.03em", textTransform: "uppercase" }}>Channel</label>
-                          <select defaultValue={fl.channel} style={{ width: "100%", background: "var(--dsurface3)", border: "1px solid var(--dw09)", borderRadius: 9, padding: "9px 12px", color: "var(--dtext)", fontSize: 13, outline: "none", cursor: "pointer" }}>
-                            <option value="SMS">SMS</option>
-                            <option value="Email">Email</option>
-                            <option value="Both">SMS + Email</option>
-                          </select>
-                        </div>
-                        <div style={{ flex: 1 }}>
-                          <label style={{ color: "var(--dw38)", fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 6, letterSpacing: "0.03em", textTransform: "uppercase" }}>Timing</label>
-                          <input defaultValue={fl.delay} style={{ width: "100%", background: "var(--dsurface3)", border: "1px solid var(--dw09)", borderRadius: 9, padding: "9px 12px", color: "var(--dtext)", fontSize: 13, outline: "none", boxSizing: "border-box" }} />
-                        </div>
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                        <button style={{ padding: "7px 18px", borderRadius: 9, background: "rgb(109,40,217)", border: "none", color: "white", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Save flow</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                  <SmartDefaultRow key={fl.key} title={fl.name} last={i === flows.length - 1}
+                    line={locked ? "Needs a connected text number. Contact support to set this up." : `${fl.description}.`}
+                    on={fl.enabled} onChange={() => toggleFlow(fl.key)} disabled={flowSaving === fl.key || locked}
+                    note={flowError?.key === fl.key ? flowError.msg : null}
+                    preview={text ? { to: "client", via: fl.channel, when: fl.delay, text } : null} />
                 );
               })}
             </div>
           </div>
+          <ActivityLink />
         </>
       )}
 
       {/* ── Notifications ── */}
       {tab === "Notifications" && (
         <>
+          {smart && <ClientMessages data={smart} />}
           <div style={card}>
             <SectionLabel>Push & SMS alerts</SectionLabel>
             <Toggle label="New booking"          sub="When a client books an appointment"             on={notificationPrefs.new_booking}      onToggle={() => toggleNotification("new_booking")} />
@@ -851,12 +772,13 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
           </div>
           <div style={card}>
             <SectionLabel>Reports & summaries</SectionLabel>
-            <Toggle label="Daily brief"          sub="Morning summary by email at 7 AM your time"on={notificationPrefs.daily_brief}            onToggle={() => toggleNotification("daily_brief")} />
+            <Toggle label="Daily brief"          sub="Morning summary by email at 7 AM your time" on={notificationPrefs.daily_brief}            onToggle={() => toggleNotification("daily_brief")} />
             <Toggle label="Weekly revenue recap" sub="Revenue + bookings recap every Monday"          on={notificationPrefs.weekly_revenue_recap}   onToggle={() => toggleNotification("weekly_revenue_recap")} />
             <Toggle label="Monthly statement"    sub="Full income statement on the 1st"               on={notificationPrefs.monthly_statement}      onToggle={() => toggleNotification("monthly_statement")} />
             <Toggle label="Renewal reminders"    sub="Email 3 days before each monthly charge"        on={notificationPrefs.renewal_reminder}      onToggle={() => toggleNotification("renewal_reminder")} />
           </div>
           <SaveBar onSave={saveNotifications} onDiscard={() => setNotificationPrefs(initialNotificationPrefs)} saving={savingNotifications} saved={notificationsSaved} />
+          <ActivityLink />
         </>
       )}
 
