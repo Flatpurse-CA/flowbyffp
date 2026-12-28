@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useSyncExternalStore } from "react";
+import { HowToTap } from "@/components/HowToTap";
+import { canTapToPay } from "@/lib/terminal/tapToPay";
 import Link from "next/link";
 import { DASH_ROWS, SmartDefaultRow } from "@/components/SmartDefaultRow";
 import { ReaderSetup } from "@/components/ReaderSetup";
@@ -21,6 +23,8 @@ const h3: React.CSSProperties = { color: "var(--dtext)", fontSize: 16, fontWeigh
 const sub: React.CSSProperties = { color: "var(--dw6, var(--dw7))", fontSize: 13.5, lineHeight: 1.5, margin: "3px 0 0" };
 const save: React.CSSProperties = { minHeight: 44, padding: "0 20px", borderRadius: 11, border: "none", background: "rgb(109,40,217)", color: "white", fontSize: 14, fontWeight: 700, cursor: "pointer" };
 const number: React.CSSProperties = { width: 84, height: 44, boxSizing: "border-box", background: "var(--dsurface2)", border: "1px solid var(--dw1)", borderRadius: 11, padding: "0 12px", color: "var(--dtext)", fontSize: 15 };
+
+const noChange = () => () => {};
 
 /** Switches that save as soon as they are tapped, for a set of automated features. */
 export function DefaultToggles({ keys, data, titles }: { keys: DefaultKey[]; data: SmartSettingsData; titles?: Partial<Record<DefaultKey, string>> }) {
@@ -47,6 +51,8 @@ function Saved({ msg }: { msg: { ok: boolean; text: string } | null }) {
 }
 
 export function PaymentsSettings({ data, connected }: { data: SmartSettingsData; connected: boolean }) {
+  const tapReady = useSyncExternalStore(noChange, canTapToPay, () => false);
+  const [howTo, setHowTo] = useState(false);
   const [deposit, setDeposit] = useState(data.deposit);
   const [tips, setTips] = useState<(number | "")[]>(data.row.tip_presets ?? [15, 18, 20]);
   const [depositMsg, setDepositMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -70,7 +76,11 @@ export function PaymentsSettings({ data, connected }: { data: SmartSettingsData;
         <h3 style={h3}>Payments at the chair</h3>
         <p style={sub}>QR code and text link: 2.9% + 30¢. Card reader: 2.7% + 5¢, or 15¢ for Interac. You pay these to Stripe. Flow adds nothing.</p>
         <DefaultToggles keys={["pay_qr", "pay_link", "interac"]} data={data} />
-        <p style={{ ...sub, borderTop: "1px solid var(--dw08)", paddingTop: 13, marginTop: 0 }}>Tap to Pay on iPhone and Android coming soon.</p>
+        <div style={{ borderTop: "1px solid var(--dw08)", paddingTop: 13 }}>
+          {!tapReady ? <p style={{ ...sub, margin: 0 }}>Tap to Pay on iPhone and Android coming soon.</p>
+            : howTo ? <HowToTap onDone={() => setHowTo(false)} done="Close" />
+            : <button type="button" onClick={() => setHowTo(true)} style={{ background: "none", border: "none", padding: 0, minHeight: 44, color: "var(--dpurple-text)", fontSize: 14, fontWeight: 650, cursor: "pointer", fontFamily: "inherit" }}>How to tap: Tap to Pay on this phone</button>}
+        </div>
       </div>
 
       <div style={card}>

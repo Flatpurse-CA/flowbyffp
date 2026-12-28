@@ -11,6 +11,7 @@ import { tipFor } from "@/lib/checkout/totals";
 import { cancelOnReader, payOnReader } from "@/lib/terminal/webReader";
 import { chargeInPerson } from "@/lib/terminal/nativeBridge";
 import { canTapToPay } from "@/lib/terminal/tapToPay";
+import { HowToTap, seenHowToTap } from "@/components/HowToTap";
 
 type Appt = { id: string; name: string; phone: string; service: string };
 type Stage =
@@ -18,6 +19,7 @@ type Stage =
   | { at: "qr"; qr: string }
   | { at: "link" }
   | { at: "reader"; step: "connecting" | "waiting" | "processing"; label: string }
+  | { at: "howto" }
   | { at: "tip"; method: "cash" | "tap" }
   | { at: "paid"; total: number; tip: number; method: string }
   | { at: "next"; s: NextSuggestion };
@@ -158,7 +160,7 @@ export function CheckoutSheet({ appt, stripeTerminalLocationId, onClose, onCompl
               {info.qr && <Way icon={QrCode} title="QR code" sub="They scan it and pay on their phone" disabled={busy} onClick={() => sendToPhone("qr")} />}
               {info.link && <Way icon={MessageSquare} title="Text a link" sub={appt.phone ? `Sent to ${appt.phone}` : "Add a phone number to this client first"} disabled={busy || !appt.phone} onClick={() => sendToPhone("link")} />}
               {info.readers.map((r) => <Way key={r.id} icon={CreditCard} title={info.readers.length > 1 ? `Card reader: ${r.label}` : "Card reader"} sub="Tap, chip or Interac on your reader" disabled={busy} onClick={() => reader(r)} />)}
-              {canTapToPay() && stripeTerminalLocationId && <Way icon={Smartphone} title="Tap to Pay" sub="They tap their card on this phone" disabled={busy} onClick={() => setStage({ at: "tip", method: "tap" })} />}
+              {canTapToPay() && stripeTerminalLocationId && <Way icon={Smartphone} title="Tap to Pay" sub="They tap their card on this phone" disabled={busy} onClick={() => setStage(seenHowToTap() ? { at: "tip", method: "tap" } : { at: "howto" })} />}
               {info.due > 0 && <Way icon={Banknote} title="Cash" sub="You've collected it by hand" disabled={busy} onClick={() => setStage({ at: "tip", method: "cash" })} />}
             </div>
             {!info.qr && !info.link && !info.readers.length && (
@@ -202,6 +204,8 @@ export function CheckoutSheet({ appt, stripeTerminalLocationId, onClose, onCompl
             {stage.step !== "processing" && <button type="button" onClick={back} style={quiet}>Pay another way</button>}
           </div>
         )}
+
+        {stage.at === "howto" && <HowToTap onDone={() => setStage({ at: "tip", method: "tap" })} />}
 
         {stage.at === "tip" && info && (
           <>
