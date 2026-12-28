@@ -17,7 +17,7 @@ const PLANS = [
     priceSuffix: "/mo",
     subtitle: "Founders price, locked in",
     description: "Solo businesses getting started",
-    features: ["Bookings, calendar & online booking page", "Payments & Tap to Pay on iPhone or Android", "Client CRM, reminders & reviews", "Up to 2 team members"],
+    features: ["Bookings, calendar & online booking page", "Card payments online. Tap to Pay coming soon", "Client CRM, reminders & reviews", "Up to 2 team members"],
     cta: "Start with Starter",
     href: "/signup",
     gradient: "radial-gradient(140% 60% at 50% 100%, rgb(109,40,217) 0%, rgb(76,29,149) 28%, rgb(30,10,60) 58%, rgba(9,9,11,0) 85%)",
@@ -87,8 +87,8 @@ const FINE_CARDS = [
   { t: "0% commission", d: "Flow never takes a commission on a new client." },
 ];
 const FEES = [
-  { k: "Interac debit, tapped", v: "30¢ flat" },
-  { k: "Credit card, tapped", v: "2.7% + 20¢" },
+  { k: "Tap to Pay, Interac (coming soon)", v: "30¢ flat" },
+  { k: "Tap to Pay, credit (coming soon)", v: "2.7% + 20¢" },
   { k: "Card online", v: "2.9% + 30¢" },
 ];
 
@@ -364,7 +364,7 @@ export default function PricingSection({ finePrint = "text" }: { finePrint?: "te
           Beta members are pre-qualified. Founders pricing is locked in for as long as your subscription stays active; cancel and you lose it for good.
         </p>
         <p style={{ fontSize: 13.5, color: "rgba(255,255,255,0.5)", lineHeight: 1.7, margin: "-12px auto 28px", maxWidth: 560 }}>
-          Every plan starts with a free 14-day trial of Pro+. Card required to start. Cancel before day 14 and you pay nothing. Card payments are Stripe&apos;s standard rates, paid by your shop to Stripe and the same on every plan: 2.7% + 20¢ tapped, 30¢ flat for Interac, 2.9% + 30¢ online. Flow never takes a commission on a new client.
+          Every plan starts with a free 14-day trial of Pro+. Card required to start. Cancel before day 14 and you pay nothing. Card payments are Stripe&apos;s standard rates, paid by your shop to Stripe and the same on every plan: 2.9% + 30¢ online. Tap to Pay is coming soon, at 2.7% + 20¢ for credit and 30¢ flat for Interac. Flow never takes a commission on a new client.
         </p>
         </>)}
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>

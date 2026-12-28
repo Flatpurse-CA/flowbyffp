@@ -33,7 +33,7 @@ const PRODUCTS: Row[] = [
   ["Online booking and calendar", Y, Y, Y],
   ["Client profiles and history", Y, Y, Y],
   ["Deposits, tips and payments", Y, Y, Y],
-  ["Tap to Pay on your phone", Y, Y, Y],
+  ["Tap to Pay on iPhone and Android", "Coming soon", "Coming soon", "Coming soon"],
   ["Canadian sales tax", Y, Y, Y],
   ["Daily Brief", N, Y, Y],
   ["Automatic client segments", N, Y, Y],
@@ -51,8 +51,8 @@ const AUTOPILOT: Row[] = [
 ];
 const SERVICES: Row[] = [
   ["Commission", "0%", "0%", "0%"],
-  ["Interac debit, tapped", "30¢ flat", "30¢ flat", "30¢ flat"],
-  ["Credit card, tapped", "2.7% + 20¢", "2.7% + 20¢", "2.7% + 20¢"],
+  ["Tap to Pay, Interac (coming soon)", "30¢ flat", "30¢ flat", "30¢ flat"],
+  ["Tap to Pay, credit (coming soon)", "2.7% + 20¢", "2.7% + 20¢", "2.7% + 20¢"],
   ["Card online", "2.9% + 30¢", "2.9% + 30¢", "2.9% + 30¢"],
   ["Client list import", Y, Y, Y],
 ];
@@ -62,6 +62,7 @@ const FAQ: [string, string][] = [
   ["How does the guarantee work?", "It covers your first 60 paid days on Pro+. Keep all six AutoPilot flows on. If the bookings they bring in add up to less than one month’s fee, your next month is free."],
   ["Can I keep my client list?", "Yes. Send us an export from your current app and we’ll bring it into Flow for you."],
   ["Which plan includes AutoPilot?", "Pro+ includes all six flows. Pro includes two: AI Front Desk, which answers booking messages on Instagram and WhatsApp, and No-Show Recovery, which messages clients who miss a visit so they can rebook."],
+  ["Can I take Tap to Pay on my phone?", "Not yet. Tap to Pay on iPhone and Android is coming soon. It will take credit cards and Interac debit with no card reader to buy."],
   ["What if my team grows?", "Starter covers 2 people and Pro covers 6. Move to Pro+ when you need more, and there’s no limit at that location."],
   ["Am I locked into a contract?", "No. Change or cancel your plan any time. If you cancel, you keep access until the end of your billing period."],
   ["Can I get a refund on an annual plan?", "Yes, within 14 days of the annual charge. After that there’s no refund, but you keep access until the end of your paid year."],
@@ -244,12 +245,12 @@ export default function PricingClient({ foundersOpen }: { foundersOpen: boolean 
           <table className="fpp-fees">
             <thead><tr><th scope="col">Payment</th><th scope="col">Rate for Canadian cards</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Interac debit, tapped</th><td>30¢ flat</td></tr>
-              <tr><th scope="row">Credit card, tapped</th><td>2.7% + 20¢</td></tr>
+              <tr><th scope="row">Tap to Pay, Interac (coming soon)</th><td>30¢ flat</td></tr>
+              <tr><th scope="row">Tap to Pay, credit (coming soon)</th><td>2.7% + 20¢</td></tr>
               <tr><th scope="row">Card online</th><td>2.9% + 30¢</td></tr>
             </tbody>
           </table>
-          <p className="fpp-small">Take taps right on your phone. No card reader to buy. Cards issued outside Canada cost more.</p>
+          <p className="fpp-small">Tap to Pay on iPhone and Android is coming soon and isn’t available yet. Cards issued outside Canada cost more.</p>
         </div>
       </section>
 

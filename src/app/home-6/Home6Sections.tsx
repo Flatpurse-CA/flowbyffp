@@ -128,7 +128,7 @@ export function ClientExperience() {
 const CANADA = [
   { icon: Percent, t: "0% commission", d: "You pay a flat monthly plan plus standard card processing. Flow takes no cut of your bookings or of new clients." },
   { icon: ReceiptText, t: "Tax handled in 13 provinces and territories", d: "GST, HST and PST are applied for you, with CRA-compliant receipts on every sale." },
-  { icon: Smartphone, t: "Tap to Pay, Interac included", d: "Take cards and Interac debit on your iPhone or Android phone. No card reader to buy." },
+  { icon: Smartphone, t: "Tap to Pay, coming soon", d: "Cards and Interac debit on your iPhone or Android phone, with no card reader to buy. It isn't available yet. Today clients pay by card online." },
   { icon: ShieldCheck, t: "Your data stays in Canada", d: "Client data is stored in Canada, encrypted and never sold. Payment and messaging providers may process some data outside Canada." },
 ];
 

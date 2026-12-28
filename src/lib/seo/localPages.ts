@@ -130,7 +130,7 @@ const switchFaq: Faq = {
 };
 const readerFaq: Faq = {
   q: "Do I need a card terminal?",
-  a: `No. Tap to Pay works on a compatible iPhone or Android phone: ${RATES.tappedCredit} per tapped credit card and ${RATES.interac} for Interac.`,
+  a: `No. Clients pay by card online today. Tap to Pay on iPhone and Android is coming soon, at ${RATES.tappedCredit} per tapped credit card and ${RATES.interac} for Interac.`,
 };
 const canadaFaq = (c: City): Faq => ({
   q: "Is Flow made in Canada?",
@@ -141,7 +141,7 @@ export const VERTICALS: Vertical[] = [
   {
     key: "salon", slugPrefix: "salon-software", noun: "salon", plural: "salons", staff: "stylist", label: "Salons",
     titleTag: city => `Salon Booking Software in ${city} | FlatPurse Flow`,
-    meta: (city, province) => `Online booking, Tap to Pay and AI that recovers no-shows and fills empty chairs. Built in Edmonton for ${province} salons. From CAD ${PRICES.starter}/month.`,
+    meta: (city, province) => `Online booking, online payments and AI that recovers no-shows and fills empty chairs. Built in Edmonton for ${province} salons. From CAD ${PRICES.starter}/month.`,
     h1: city => `Salon booking and payments software for ${city} salons`,
     intro: city => `FlatPurse Flow is salon software built in Edmonton for salons in ${city} and across Canada. It runs bookings, payments, clients and staff in one app. Its AI Front Desk answers clients, and AutoPilot recovers no-shows and fills last-minute gaps so your chairs stay booked.`,
     uses: [
@@ -149,7 +149,7 @@ export const VERTICALS: Vertical[] = [
       { t: "No-Show Recovery.", b: "About an hour after a missed appointment, Flow messages the client with an easy rebook link." },
       { t: "Last-Minute Slot Filler.", b: "A cancelled slot is offered to clients who want an earlier time." },
       { t: "AI Front Desk.", b: "Answers booking questions and books appointments while you're with a client." },
-      { t: "Payments in the chair.", b: "Credit and Interac with Tap to Pay on your iPhone, tips included. No terminal to buy." },
+      { t: "Payments in the chair.", b: "Clients pay by card online. Tap to Pay on your phone, with Interac, is coming soon." },
       { t: "Daily Brief.", b: "A morning summary of today's bookings, yesterday's revenue and what needs your attention." },
     ],
     faqs: c => [canadaFaq(c), switchFaq, priceFaq],
@@ -157,7 +157,7 @@ export const VERTICALS: Vertical[] = [
   {
     key: "barbershop", slugPrefix: "barbershop-software", noun: "barbershop", plural: "barbershops", staff: "barber", label: "Barbershops",
     titleTag: city => `Barbershop Booking App in ${city} | FlatPurse Flow`,
-    meta: city => `Bookings, Tap to Pay and AI that rebooks no-shows, in one app for ${city} barbers. Built in Edmonton. No fees on new clients.`,
+    meta: city => `Bookings, payments and AI that rebooks no-shows, in one app for ${city} barbers. Built in Edmonton. No fees on new clients.`,
     h1: city => `Barbershop booking app and payments for ${city} barbers`,
     intro: city => `FlatPurse Flow is a barbershop app built in Edmonton for barbers in ${city} and across Canada. It handles bookings, takes payment on your phone and tracks every barber's chair. AutoPilot rebooks no-shows and reminds regulars when they're due for a cut.`,
     uses: [
@@ -165,7 +165,7 @@ export const VERTICALS: Vertical[] = [
       { t: "Rebooking reminders.", b: "Flow learns each client's usual gap between cuts and nudges them when they're due." },
       { t: "No-Show Recovery.", b: "Missed appointments get a rebook message about an hour later, and the open slot goes to clients who want it." },
       { t: "AI Front Desk.", b: "Answers \"are you open?\" and \"can I get in today?\" and books the cut." },
-      { t: "Tap to Pay.", b: "Credit and Interac on your iPhone, tips included. No card reader." },
+      { t: "Tap to Pay, coming soon.", b: "Credit and Interac on your phone, with no card reader." },
       { t: "Clients.", b: "Every client's history, lifetime value and spend, with Overdue and Churn Risk flags on Pro and up." },
     ],
     faqs: c => [
@@ -199,7 +199,7 @@ export const VERTICALS: Vertical[] = [
   {
     key: "massage-clinic", slugPrefix: "massage-clinic-software", noun: "massage clinic", plural: "massage clinics", staff: "therapist", label: "Massage clinics",
     titleTag: city => `Massage Clinic Booking Software in ${city} | FlatPurse Flow`,
-    meta: city => `Online booking by therapist and treatment length, Tap to Pay and automatic rebooking for ${city} massage clinics. Built in Alberta, priced in CAD.`,
+    meta: city => `Online booking by therapist and treatment length, and automatic rebooking for ${city} massage clinics. Built in Alberta, priced in CAD.`,
     h1: city => `Booking and payments software for ${city} massage clinics`,
     intro: city => `FlatPurse Flow is booking and payments software for massage clinics, built in Edmonton for clinics in ${city} and across Canada. Clients book online by therapist and treatment length, and AutoPilot reminds them when their next treatment is due.`,
     uses: [
@@ -207,7 +207,7 @@ export const VERTICALS: Vertical[] = [
       { t: "Rebooking reminders.", b: "Clients on a treatment plan are reminded when it's time for their next session." },
       { t: "No-Show Recovery.", b: "Missed sessions trigger a rebook message about an hour later." },
       { t: "Taxable or exempt, per service.", b: "Mark each service taxable or exempt, so receipts follow your province's rules." },
-      { t: "Tap to Pay.", b: "Take credit and Interac on an iPhone at the front desk. No terminal to buy." },
+      { t: "Tap to Pay, coming soon.", b: "Credit and Interac on a phone at the front desk, with no terminal to buy." },
       { t: "Client history.", b: "Every client's visits, spend and notes in one place." },
     ],
     faqs: c => [
@@ -219,7 +219,7 @@ export const VERTICALS: Vertical[] = [
   {
     key: "tattoo-studio", slugPrefix: "tattoo-studio-software", noun: "tattoo or nail studio", plural: "tattoo and nail studios", staff: "artist", label: "Tattoo & nail studios",
     titleTag: city => `Tattoo & Nail Studio Booking Software in ${city} | FlatPurse Flow`,
-    meta: city => `Deposits by payment link, consults and long sessions on one calendar, and Tap to Pay, with AI that fills cancelled sessions. For ${city} studios.`,
+    meta: city => `Deposits by payment link, consults and long sessions on one calendar, with AI that fills cancelled sessions. For ${city} studios.`,
     h1: city => `Booking and deposit software for ${city} tattoo and nail studios`,
     intro: city => `FlatPurse Flow handles bookings, deposits and payments for tattoo and nail studios in ${city} and across Canada, built in Edmonton. Deposits cut no-shows, and AutoPilot fills a cancelled session before the artist's day is lost.`,
     uses: [
@@ -227,7 +227,7 @@ export const VERTICALS: Vertical[] = [
       { t: "Consults and long sessions.", b: "Book a 15-minute consult or a 6-hour session on the same calendar." },
       { t: "Clients choose their artist.", b: "Your booking page shows each artist's real availability." },
       { t: "Last-Minute Slot Filler.", b: "A cancelled session is offered to clients waiting for an opening." },
-      { t: "Tap to Pay.", b: "Take the balance with credit or Interac on an iPhone, tips included." },
+      { t: "Tap to Pay, coming soon.", b: "Take the balance with credit or Interac on your phone." },
       { t: "No-Show Recovery.", b: "A rebook message goes out about an hour after a missed appointment." },
     ],
     faqs: c => [

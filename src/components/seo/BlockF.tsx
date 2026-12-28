@@ -6,7 +6,7 @@ const FEATURES: { t: string; b: string }[] = [
   { t: "Bookings", b: "online booking page, calendar, staff assignment and real-time availability." },
   { t: "Clients", b: "full client history and lifetime value, plus automatic segments on Pro and up: New, Loyal, VIP, Overdue, Churn Risk." },
   { t: "Team", b: "staff profiles, availability, invitations and performance." },
-  { t: "Tap to Pay", b: "take credit and Interac on an iPhone. No card reader to buy." },
+  { t: "Tap to Pay (coming soon)", b: "credit and Interac on your iPhone or Android phone, with no card reader to buy." },
   { t: "Canadian sales tax", b: "GST, HST, PST, RST and QST for all 13 provinces and territories, applied on the final bill." },
   { t: "AI Front Desk", b: "answers client questions and books appointments while you work." },
   { t: "Daily Brief", b: "each morning, today's bookings, yesterday's revenue, AutoPilot activity and what needs your attention." },

@@ -12,7 +12,7 @@ export const revalidate = 300;
 export const metadata = {
   title: { absolute: "Salon and Barbershop Software Pricing in Canada | FlatPurse Flow" },
   description:
-    "Flat monthly plans from C$39, or C$29 for Founders. Zero commission, Interac on your phone and a 14-day free trial of Pro+.",
+    "Flat monthly plans from C$39, or C$29 for Founders. Zero commission and a 14-day free trial of Pro+.",
   alternates: { canonical: "/pricing" },
 };
 

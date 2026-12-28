@@ -2,25 +2,27 @@
 
 > Booking, payments and AI recovery for salons, barbershops, spas, massage clinics and studios in Canada. Built in Edmonton, Alberta by FlatPurse Inc.
 
-FlatPurse Flow is booking and client management software with an AI Front Desk, no-show recovery and Tap to Pay on iPhone or Android (credit and Interac). It handles online booking, payments, client CRM, staff scheduling and sales tax for all 13 Canadian provinces and territories. Prices are in CAD. Client data is stored in Canada; payment and messaging providers may process some data elsewhere.
+FlatPurse Flow is booking and client management software with an AI Front Desk and no-show recovery. It handles online booking, payments, client CRM, staff scheduling and sales tax for all 13 Canadian provinces and territories. Flow runs in the browser and can be added to a phone's home screen. Tap to Pay is coming soon and is not available yet. Prices are in CAD. Client data is stored in Canada; payment and messaging providers may process some data elsewhere.
 
 ## Plans (CAD per month, per location, before tax)
 
-- Starter, C$39: up to 2 team members. Bookings, online booking page, clients, payments and Tap to Pay, reminders, reviews.
-- Pro, C$89: up to 6 team members. Adds AutoPilot (No-Show Recovery about an hour after a missed appointment, Last-Minute Slot Filler, win-backs, birthday offers), AI Front Desk, Daily Brief and client segments.
-- Pro+, C$189: unlimited team members at one location. Adds Flow Coach, Business Health Score and revenue forecasting.
+- Starter, C$39: up to 2 team members. Bookings, online booking page, clients, payments, reminders, reviews.
+- Pro, C$89: up to 6 team members. Adds AI Front Desk (Instagram and WhatsApp), No-Show Recovery (about an hour after a missed appointment), Daily Brief and client segments.
+- Pro+, C$189: unlimited team members at one location. Includes all six AutoPilot flows: AI Front Desk, No-Show Recovery, Last-Minute Slot Filler, 30-Day Win-Back, Rebooking Reminders, and Birthday and Occasion Offers. Adds Flow Coach, Business Health Score and revenue forecasting.
 - Enterprise: custom, 3+ locations.
 - Founders Beta (first 40 locations, until January 31, 2027): Starter C$29, Pro C$66, Pro+ C$139 a month, at least 25% off, locked in while subscribed.
 - Every plan starts with a free 14-day trial of Pro+. A card is required up front; nothing is charged before day 14.
 
 ## Payments
 
-- Card payments are Stripe's standard Canadian rates, paid by the shop's own Stripe account and the same on every plan: 2.7% + 20 cents tapped credit, 30 cents flat for Interac, 2.9% + 30 cents online.
+- Card payments are Stripe's standard Canadian rates, paid by the shop's own Stripe account and the same on every plan: 2.9% + 30 cents online.
+- When Tap to Pay launches: 2.7% + 20 cents for tapped credit, 30 cents flat for tapped Interac.
 - No commission on new clients on any plan.
 
 ## Pages
 
 - [Home](https://flow.flatpurse.com/): Product overview.
+- [About](https://flow.flatpurse.com/about): The company and the people behind Flow.
 - [Features](https://flow.flatpurse.com/features): Feature breakdown.
 - [AutoPilot](https://flow.flatpurse.com/autopilot): How AutoPilot works.
 - [Pricing](https://flow.flatpurse.com/pricing): Plans and card rates.

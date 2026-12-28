@@ -105,13 +105,13 @@ export const QUESTIONS: Article[] = [
     kind: "question", slug: "tap-to-pay-canada-salon",
     title: "Can I take card payments on my phone without a terminal in Canada?",
     titleTag: "Take Card Payments on Your Phone in Canada (No Terminal) | FlatPurse Flow",
-    meta: "How Tap to Pay on iPhone works for Canadian salons and barbershops: Interac, credit, tips and what it costs.",
-    answer: `Yes. With Tap to Pay on iPhone, a compatible iPhone accepts contactless credit cards, Interac debit, Apple Pay and Google Pay with no extra hardware. Flow has Tap to Pay built in: ${RATES.tappedCredit} per credit tap and ${RATES.interac} per Interac tap.`,
+    meta: "How Tap to Pay works for Canadian salons and barbershops, what it costs, and when it is coming to Flow.",
+    answer: `Yes, with Tap to Pay: a compatible iPhone or Android phone accepts contactless credit cards, Interac debit, Apple Pay and Google Pay with no extra hardware. Tap to Pay in Flow is coming soon and isn't available yet. Stripe's rates for it are ${RATES.tappedCredit} per credit tap and ${RATES.interac} per Interac tap.`,
     body: <>
       <ul>
-        <li><strong>What you need:</strong> a compatible iPhone and the Flow app, plus a connected Stripe account.</li>
-        <li><strong>Tips and receipts:</strong> add a tip at checkout and text the client a receipt.</li>
-        <li><strong>No reader to buy:</strong> Flow is phone-only, so there&apos;s no hardware cost.</li>
+        <li><strong>In Flow:</strong> Tap to Pay is coming soon. Today clients pay by card online.</li>
+        <li><strong>What you will need:</strong> a compatible iPhone or Android phone and a connected Stripe account.</li>
+        <li><strong>No reader to buy:</strong> Tap to Pay runs on the phone, so there&apos;s no hardware cost.</li>
       </ul>
       <p>Interac at {RATES.interac} is cheaper than a percentage rate on any sale above about 31 dollars, which covers most haircuts and services.</p>
     </>,
@@ -121,13 +121,13 @@ export const QUESTIONS: Article[] = [
     kind: "question", slug: "best-barbershop-booking-app-canada",
     title: "What is the best booking app for a barbershop in Canada?",
     titleTag: "Best Barbershop Booking App in Canada (2026) | FlatPurse Flow",
-    meta: "What a Canadian barbershop should look for in a booking app: Interac on a phone, GST/HST, no-show recovery and no new-client commission.",
-    answer: `The best barbershop app for a Canadian shop takes Interac on a phone, charges GST/HST correctly, rebooks no-shows automatically and doesn't take a cut of new clients. FlatPurse Flow is built in Edmonton for exactly that, from CAD ${PRICES.starter}/month for up to 2 barbers.`,
+    meta: "What a Canadian barbershop should look for in a booking app: GST/HST, no-show recovery and no new-client commission.",
+    answer: `The best barbershop app for a Canadian shop charges GST/HST correctly, rebooks no-shows automatically and doesn't take a cut of new clients. FlatPurse Flow is built in Edmonton for exactly that, from CAD ${PRICES.starter}/month for up to 2 barbers.`,
     body: <>
       <div className="seo-table-wrap"><table>
         <thead><tr><th>Need</th><th>Why it matters</th><th>Flow</th></tr></thead>
         <tbody>
-          <tr><td>Interac and Tap to Pay</td><td>Many Canadian clients pay by debit</td><td>{RATES.interac} per Interac tap</td></tr>
+          <tr><td>Interac and Tap to Pay</td><td>Many Canadian clients pay by debit</td><td>Tap to Pay coming soon, {RATES.interac} per Interac tap</td></tr>
           <tr><td>Canadian tax handling</td><td>GST/HST on every bill</td><td>All 13 provinces and territories</td></tr>
           <tr><td>No-show recovery</td><td>A missed cut is lost revenue</td><td>Rebook message in about an hour</td></tr>
           <tr><td>AI Front Desk</td><td>Answers while you&apos;re cutting</td><td>Pro and up</td></tr>
@@ -289,14 +289,14 @@ export const GUIDES: Article[] = [
     kind: "guide", slug: "canadian-salon-software",
     title: "What Canadian salons should check before choosing booking software",
     titleTag: "8 Checks Before Choosing Salon Software in Canada | FlatPurse Flow",
-    meta: "CAD pricing, Interac on a phone, GST/HST, data in Canada and no new-client commission: eight checks for Canadian salon owners.",
+    meta: "CAD pricing, Interac, GST/HST, data in Canada and no new-client commission: eight checks for Canadian salon owners.",
     answer: "Most booking software is built for the US market first. These are the eight checks we tell every Canadian salon owner to run, and how Flow answers each.",
     body: <>
       <div className="seo-table-wrap"><table>
         <thead><tr><th>Check</th><th>Why it matters</th><th>Flow</th></tr></thead>
         <tbody>
           <tr><td>Is the price in CAD?</td><td>USD pricing moves with the exchange rate</td><td>Yes</td></tr>
-          <tr><td>Does it take Interac on a phone?</td><td>Many Canadian clients pay by debit</td><td>Yes, {RATES.interac} per tap</td></tr>
+          <tr><td>Does it take Interac on a phone?</td><td>Many Canadian clients pay by debit</td><td>Coming soon with Tap to Pay, {RATES.interac} per tap</td></tr>
           <tr><td>Are GST/HST and PST handled correctly?</td><td>Your return depends on it</td><td>All 13 provinces and territories</td></tr>
           <tr><td>Where is client data stored?</td><td>PIPEDA and provincial privacy law</td><td>Canada</td></tr>
           <tr><td>Do marketing messages respect CASL?</td><td>Canadian consent rules are stricter</td><td>Messages go to clients who booked with you</td></tr>

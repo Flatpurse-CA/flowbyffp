@@ -54,7 +54,7 @@ export const PLANS: Plan[] = [
     priceLabel: "C$39/month or C$32/month billed annually",
     features: [
       "Bookings, calendar & online booking page",
-      "Payments & Tap to Pay on iPhone",
+      "Card payments online (Tap to Pay coming soon)",
       "Client CRM & appointment history",
       "Appointment reminders & reviews",
       "Up to 2 Team Members",

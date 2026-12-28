@@ -5,7 +5,7 @@ import { seoMetadata } from "@/lib/seo/metadata";
 
 const URL = `${SITE_URL}/compare/flow-vs-fresha-booksy-vagaro`;
 const TITLE = "Flow vs Fresha vs Booksy vs Vagaro (2026) | FlatPurse Flow";
-const DESCRIPTION = "Compare booking software for Canadian salons: AI Front Desk, no-show recovery, Tap to Pay, new-client commissions and CAD pricing.";
+const DESCRIPTION = "Compare booking software for Canadian salons: AI Front Desk, no-show recovery, new-client commissions and CAD pricing.";
 
 export const metadata: Metadata = seoMetadata({ title: TITLE, description: DESCRIPTION, path: "/compare/flow-vs-fresha-booksy-vagaro" });
 
@@ -15,7 +15,7 @@ const ROWS: [string, string, string, string, string][] = [
   ["Bookings and online booking page", "Yes (all plans)", "Yes", "Yes", "Yes"],
   ["Client profiles and history", "Yes (all plans); automatic segments on Pro and up", "Client profiles", "Client profiles", "Client profiles"],
   ["Team: staff profiles and availability", "Yes", "Yes", "Yes, extra users paid", "Yes, priced per calendar"],
-  ["Tap to Pay on a phone", "Yes, iPhone or Android, Interac included (all plans)", "Yes, extra fee per tap", "Yes", "Yes (\"Tap to Phone\")"],
+  ["Tap to Pay on a phone", "Coming soon", "Yes, extra fee per tap", "Yes", "Yes (\"Tap to Phone\")"],
   ["No-show handling", "No-Show Recovery: rebook message about an hour after a miss (Pro and up), plus Last-Minute Slot Filler (Pro+)", "Deposit and fee protection", "Deposit and fee protection, waitlist", "Not listed"],
   ["AI Front Desk (answers questions, books appointments)", "Yes (Pro and up)", "Available", "Beta, US site, by request", "Third-party add-ons"],
   ["Automatic win-back, rebooking and birthday offers", "AutoPilot (Pro+)", "Blast messaging", "Email and text marketing", "Text marketing add-on"],
@@ -52,7 +52,7 @@ export default function ComparePage() {
       </p>
 
       <h2>Who should pick Flow</h2>
-      <p>Canadian salons, barbershops, spas, clinics and studios that want AI to fill empty chairs, CAD pricing and Interac on a phone.</p>
+      <p>Canadian salons, barbershops, spas, clinics and studios that want AI to fill empty chairs, and CAD pricing.</p>
       <h2>Who might pick another tool</h2>
       <p>Businesses that rely on a marketplace for most new clients, that need staff commission payroll, gift cards or intake forms built in today, or that take payments on an Android phone.</p>
 
