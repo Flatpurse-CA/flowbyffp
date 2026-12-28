@@ -133,7 +133,8 @@ export async function POST(req: Request) {
         await sendDunningEmail(admin, shop as never, 0);
         await alertPayment(shop.id as string, "payment_failed", inv.amount_due ?? 0);
       }
-    } else if (shop && event.type === "invoice.paid" && inv.amount_paid > 0) {
+    } else if (shop && event.type === "invoice.paid" && inv.amount_paid > 0 && inv.billing_reason !== "manual") {
+      // One-off bills (extra Flow Voice minutes) are "manual": paying one doesn't settle a failed plan payment.
       await admin.from("shops").update({ payment_failed_at: null, dunning_step: 0 }).eq("id", shop.id);
       await onFirstPayment(shop.id as string, inv.amount_paid);
       // FL-022: a Founders spot counts at the first paid charge.

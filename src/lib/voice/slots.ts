@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAvailableSlots } from "@/app/book/[handle]/actions";
+import { spreadTimes } from "./rules";
 import { HOLD_MINUTES, addDays, isoWithOffset, localHour, spokenTime, todayLocal } from "./core";
 
 export type StaffRow = { id: string; full_name: string };
@@ -7,6 +8,7 @@ export type VoiceSlot = { slot_id: string; start: string; spoken: string; staff_
 
 const MAX_SLOTS = 6;
 const MAX_DAYS = 14;
+const DAYS_AT_ONCE = 3;
 const MIN_LEAD_MS = 15 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isHoldId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
@@ -34,6 +36,8 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
   timeOfDay: string | null;
   conversationId: string | null;
   tz: string;
+  /** Offer this many, at least two hours apart where possible. */
+  pick?: number;
 }): Promise<VoiceSlot[]> {
   const nowIso = new Date().toISOString();
   // Expired holds go first (they'd block the one-open-hold index), then this
@@ -48,14 +52,16 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
   const lastAllowed = addDays(from, MAX_DAYS - 1);
   const to = input.dateTo && input.dateTo >= from ? (input.dateTo < lastAllowed ? input.dateTo : lastAllowed) : addDays(from, 6);
 
-  const times: string[] = [];
-  for (let d = from; d <= to && times.length < MAX_SLOTS; d = addDays(d, 1)) {
-    const daySlots = await getAvailableSlots({ shopId: input.shopId, serviceId: input.service.id, staffId: input.staff?.id ?? "any", date: d });
-    for (const s of daySlots) {
+  // Days are read a few at a time: a caller hears every extra second as silence.
+  const want = input.pick ? Infinity : MAX_SLOTS;
+  let times: string[] = [];
+  for (let d = from; d <= to && times.length < (input.pick ? input.pick * 6 : MAX_SLOTS); d = addDays(d, DAYS_AT_ONCE)) {
+    const days = Array.from({ length: DAYS_AT_ONCE }, (_, i) => addDays(d, i)).filter((x) => x <= to);
+    const found = await Promise.all(days.map((date) => getAvailableSlots({ shopId: input.shopId, serviceId: input.service.id, staffId: input.staff?.id ?? "any", date })));
+    for (const s of found.flat()) {
       if (new Date(s).getTime() < Date.now() + MIN_LEAD_MS) continue;
       if (input.timeOfDay && !inTimeOfDay(s, input.timeOfDay, input.tz)) continue;
-      times.push(s);
-      if (times.length >= MAX_SLOTS) break;
+      if (times.length < want) times.push(s);
     }
   }
   if (times.length === 0) return [];
@@ -85,10 +91,11 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
     }
   }
 
+  // Choose only among times someone is really free for.
+  if (input.pick) times = spreadTimes(times.filter((t) => assign.has(t)), input.pick);
+
   const expires = new Date(Date.now() + HOLD_MINUTES * 60_000).toISOString();
-  const out: VoiceSlot[] = [];
-  for (const t of times) {
-    if (!assign.has(t)) continue;
+  const held = await Promise.all(times.filter((t) => assign.has(t)).map(async (t): Promise<VoiceSlot | null> => {
     const st = assign.get(t) ?? null;
     const { data: hold, error } = await admin.from("voice_holds").insert({
       shop_id: input.shopId,
@@ -100,10 +107,10 @@ export async function findAndHoldSlots(admin: SupabaseClient, input: {
       expires_at: expires,
     }).select("id").single();
     // A unique-index conflict means another caller holds this exact chair and time: skip it.
-    if (error || !hold) continue;
-    out.push({ slot_id: hold.id as string, start: isoWithOffset(t, input.tz), spoken: spokenTime(t, input.tz), staff_name: st?.full_name ?? null });
-  }
-  return out;
+    if (error || !hold) return null;
+    return { slot_id: hold.id as string, start: isoWithOffset(t, input.tz), spoken: spokenTime(t, input.tz), staff_name: st?.full_name ?? null };
+  }));
+  return held.filter((h): h is VoiceSlot => h !== null);
 }
 
 export type ClaimedHold = { id: string; service_id: string; staff_id: string | null; starts_at: string; duration_minutes: number };

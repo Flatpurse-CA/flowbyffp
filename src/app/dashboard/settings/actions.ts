@@ -381,7 +381,7 @@ export type BusinessProfile = {
 const RESERVED_HANDLES = new Set([
   "admin", "api", "auth", "book", "cookie-policy", "customer", "dashboard",
   "forgot-password", "home-main", "login", "main", "onboarding", "privacy",
-  "refund-policy", "reset-password", "signup", "staff", "terms", "waitlist", "waitlist2",
+  "refund-policy", "request-call", "reset-password", "signup", "staff", "terms", "voice", "waitlist", "waitlist2",
 ]);
 
 export async function updateBusinessProfile(input: BusinessProfile): Promise<{ error?: string; handle?: string }> {

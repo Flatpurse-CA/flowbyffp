@@ -6,6 +6,8 @@ import { runLifecycleEmails } from "@/lib/lifecycleEmails";
 import { runShortReminders } from "@/lib/reminders";
 import { sendCrawlerReport } from "@/lib/aiCrawlers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { queueWinbacks, runCallQueue } from "@/lib/voice/outbound";
+import { billVoiceOverage } from "@/lib/voice/overage";
 
 // Runs due scheduled jobs (FL-004). Called every 10 minutes by Supabase pg_cron
 // (token in Vault, migration 0074) and daily by Vercel cron as a backstop.
@@ -29,6 +31,11 @@ export async function GET(req: NextRequest) {
   const seeded = hourly ? await seedDigestJobs() : null;
   const lifecycle = hourly ? await runLifecycleEmails().catch((e) => ({ error: String(e) })) : null;
   const crawlers = hourly ? await sendCrawlerReport().catch((e) => ({ error: String(e) })) : null;
+  // Flow Voice: win-back calls are lined up once a day at 16:00 UTC, then whoever is due gets called.
+  const db = createAdminClient();
+  const winbacks = hourly && new Date().getUTCHours() === 16 ? await queueWinbacks(db).catch((e) => ({ error: String(e) })) : null;
+  const overage = hourly ? await billVoiceOverage(db).catch((e) => ({ error: String(e) })) : null;
+  const calls = await runCallQueue(db).catch((e) => ({ error: String(e) }));
   const reminders = await runShortReminders().catch((e) => ({ error: String(e) }));
-  return NextResponse.json({ crawlers, seeded, lifecycle, reminders, ran: await runDueJobs(JOB_HANDLERS) });
+  return NextResponse.json({ crawlers, seeded, lifecycle, winbacks, overage, calls, reminders, ran: await runDueJobs(JOB_HANDLERS) });
 }

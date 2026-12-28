@@ -6,6 +6,7 @@ import { shopHasFeature } from "@/lib/dashboard/plan";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toE164 } from "@/lib/phone";
 import { newVoiceKey } from "@/lib/voice/core";
+import { optOut } from "@/lib/voice/outbound";
 
 async function ownerShop() {
   const ctx = await getShopContext();
@@ -27,6 +28,10 @@ export async function saveVoiceSettings(formData: FormData): Promise<{ error?: s
     voice_enabled: formData.get("voice_enabled") === "on",
     voice_transfer_number: transfer,
     voice_transfer_enabled: transferOn,
+    voice_policies: String(formData.get("policies") ?? "").trim().slice(0, 1500) || null,
+    voice_callbacks_enabled: formData.get("callbacks") === "on",
+    voice_winback_enabled: formData.get("winback") === "on",
+    voice_overage_ok: formData.get("extra_minutes") === "on",
   }).eq("id", shopId);
   if (error) return { error: "Couldn't save. Try again." };
   revalidatePath("/dashboard/settings/voice");
@@ -50,4 +55,27 @@ export async function resolveVoiceMessage(id: string): Promise<void> {
   await createAdminClient().from("voice_messages").update({ resolved_at: new Date().toISOString() }).eq("id", id).eq("shop_id", shopId);
   revalidatePath("/dashboard/settings/voice");
   revalidatePath("/dashboard/notifications");
+}
+
+/** Adds a number to this shop's do-not-call list. Flo won't call it again. */
+export async function blockNumber(raw: string): Promise<{ error?: string }> {
+  const shopId = await ownerShop();
+  if (!shopId) return { error: "Flow Voice is part of Pro+." };
+  const phone = toE164(raw);
+  if (!phone) return { error: "Enter the number with its area code." };
+  try {
+    await optOut(createAdminClient(), { id: shopId, owner: { shop_id: shopId } }, phone, null);
+  } catch {
+    return { error: "Couldn't save. Try again." };
+  }
+  revalidatePath("/dashboard/settings/voice");
+  return {};
+}
+
+/** The owner followed up, or doesn't want this call made. */
+export async function closeLead(id: string): Promise<void> {
+  const shopId = await ownerShop();
+  if (!shopId) return;
+  await createAdminClient().from("voice_leads").update({ status: "closed", reason: "Closed by you", next_call_at: null }).eq("id", id).eq("business_id", shopId).in("status", ["waiting", "person"]);
+  revalidatePath("/dashboard/settings/voice");
 }

@@ -48,8 +48,23 @@ export function newVoiceKey() {
   return { key, hash: hashKey(key), hint: key.slice(-4) };
 }
 
+const sameSecret = (a: string, b: string) => {
+  const [x, y] = [createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest()];
+  return timingSafeEqual(x, y);
+};
+
 /**
- * Bearer key -> business, then the tier gate. Returns the context, or the
+ * The secret ElevenLabs sends with every request from our own agents. It is kept
+ * in ElevenLabs' secret store, never in a prompt. No secret set = nothing matches.
+ */
+export function platformSecret(req: Request): boolean {
+  const secret = process.env.VOICE_TOOL_SECRET;
+  const given = req.headers.get("x-voice-secret");
+  return Boolean(secret && secret.length >= 24 && given && sameSecret(given, secret));
+}
+
+/**
+ * Bearer key (or our agents' secret) -> business, then the tier gate. Returns the context, or the
  * error response to send back as-is.
  */
 export async function voiceAuth(req: Request): Promise<VoiceCtx | NextResponse> {
@@ -61,20 +76,20 @@ export async function voiceAuth(req: Request): Promise<VoiceCtx | NextResponse> 
     return fail(400, "bad_request", "That request couldn't be read.");
   }
 
+  const ours = platformSecret(req);
   const auth = req.headers.get("authorization") ?? "";
   const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!key.startsWith("fv_")) return fail(401, "unauthorized", "This line isn't connected right now.");
+  if (!ours && !key.startsWith("fv_")) return fail(401, "unauthorized", "This line isn't connected right now.");
 
   const admin = createAdminClient();
-  const { data: shop } = await admin
+  const query = admin
     .from("shops")
-    .select("id, name, owner_id, handle, phone, voice_enabled, timezone, voice_api_key_hash, plan, trial_started_at, subscription_status, trial_override, trial_paused_at")
-    .eq("voice_api_key_hash", hashKey(key))
-    .maybeSingle();
+    .select("id, name, owner_id, handle, phone, voice_enabled, timezone, voice_api_key_hash, plan, trial_started_at, subscription_status, trial_override, trial_paused_at");
+  const { data: shop } = await (ours ? query.eq("id", String(body.business_id ?? "")) : query.eq("voice_api_key_hash", hashKey(key))).maybeSingle();
 
   const stored = Buffer.from(String(shop?.voice_api_key_hash ?? ""), "hex");
   const given = Buffer.from(hashKey(key), "hex");
-  if (!shop || stored.length !== given.length || !timingSafeEqual(stored, given)) {
+  if (!shop || (!ours && (stored.length !== given.length || !timingSafeEqual(stored, given)))) {
     return fail(401, "unauthorized", "This line isn't connected right now.");
   }
   if (String(body.business_id ?? "") !== shop.id) return fail(401, "unauthorized", "This line isn't connected right now.");
