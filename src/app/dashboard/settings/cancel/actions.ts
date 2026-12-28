@@ -103,7 +103,7 @@ export async function acceptOffer(input: { reason: CancelReason; comment?: strin
   const ctx = await getCancelContext();
   if (!ctx) return { error: "No subscription found" };
   if (input.offer !== "pause" && ctx.offerUsed) return { error: "You've already used a save offer this year" };
-  // Founders keep their schedule (40% then 25%); only pause is offered to them.
+  // Founders already pay a fixed lower price, so only pause is offered to them.
   if (shop.is_founder && input.offer !== "pause") return { error: "This offer isn't available on Founders pricing" };
 
   try {

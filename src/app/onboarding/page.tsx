@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { OnboardingFlow, type TrialInfo } from "./OnboardingFlow";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getFoundersSpotsLeft } from "@/lib/founders";
 import { needsCard } from "@/lib/billing/cardGate";
 import { getPlan, FOUNDERS_PRICES, type PlanKey } from "@/lib/plans";
 import { FOUNDERS_PLANS, remainingTrialDays } from "@/lib/billing/trialCheckout";
@@ -40,11 +41,11 @@ export default async function OnboardingPage({
   }
 
   const admin = createAdminClient();
-  const [{ data: shop }, { data: founders }] = await Promise.all([
+  const [{ data: shop }, founders] = await Promise.all([
     admin.from("shops")
       .select("name, business_type, created_at, subscription_status, trial_override, trial_started_at, plan, is_founder, founder_status")
       .eq("owner_id", data.user.id).maybeSingle(),
-    admin.from("founders_program").select("spots_remaining").eq("id", true).maybeSingle(),
+    getFoundersSpotsLeft(admin),
   ]);
   if (!shop) redirect("/signup/shop");
 
@@ -53,7 +54,7 @@ export default async function OnboardingPage({
     const planKey = (["starter", "pro", "pro_plus"].includes(shop.plan as string) ? shop.plan : "pro") as PlanKey;
     const list = getPlan(planKey).monthlyPrice ?? 0;
     const founder = FOUNDERS_PLANS.includes(planKey as "pro") &&
-      (Boolean(shop.is_founder || shop.founder_status) || (founders?.spots_remaining ?? 0) > 0);
+      (Boolean(shop.is_founder || shop.founder_status) || (founders ?? 0) > 0);
     trial = {
       price: founder ? FOUNDERS_PRICES[planKey as "pro"].monthly : list,
       founder,

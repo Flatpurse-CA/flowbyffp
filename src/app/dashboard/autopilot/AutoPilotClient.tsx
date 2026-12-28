@@ -7,11 +7,11 @@ import type { AutopilotState, FlowKey } from "./actions";
 const FLOWS: { id: FlowKey; icon: typeof Zap; color: string; bg: string; name: string; desc: string }[] = [
   {
     id: "noshow", icon: RotateCcw, color: "var(--dred-text)", bg: "rgba(239,68,68,0.1)",
-    name: "No-show Recovery", desc: "Rebooks cancelled slots automatically within 30 min of a no-show.",
+    name: "No-show Recovery", desc: "Texts or emails a client about an hour after a missed visit, with a link to rebook.",
   },
   {
     id: "filler", icon: Calendar, color: "var(--damber-text)", bg: "rgba(245,158,11,0.1)",
-    name: "Last-Minute Slot Filler", desc: "Sends payment links to your waitlist when a gap opens up.",
+    name: "Last-Minute Slot Filler", desc: "Offers a freed-up spot to clients who are due a visit.",
   },
   {
     id: "winback", icon: Zap, color: "var(--dviolet-text)", bg: "rgba(139,92,246,0.1)",

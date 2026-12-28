@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendBillingEmail } from "@/lib/resend";
 import { sendSms, twilioConfigured } from "@/lib/twilio";
-import { getPlan } from "@/lib/plans";
+import { FOUNDERS_PRICES, getPlan } from "@/lib/plans";
 import { TRIAL_DAYS } from "@/lib/dashboard/accessStatus";
 import { livePrice } from "@/lib/billing/subscription";
 
@@ -33,13 +33,12 @@ export const SHOP_BILLING_COLUMNS =
 export const fmtDate = (d: Date) => d.toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Toronto" });
 const money = (n: number) => `C$${n.toFixed(2)}`;
 
-/** Monthly price the shop pays at its next charge, Founders discount included. */
-export function nextChargeAmount(shop: Pick<Shop, "plan" | "billing_interval" | "is_founder">, monthIndex = 1): number {
+/** What the shop pays at its next charge, before tax. Founders prices are fixed while subscribed. */
+export function nextChargeAmount(shop: Pick<Shop, "plan" | "billing_interval" | "is_founder">): number {
+  const interval = shop.billing_interval === "annual" ? "annual" : "monthly";
+  if (shop.is_founder && shop.plan in FOUNDERS_PRICES) return FOUNDERS_PRICES[shop.plan as keyof typeof FOUNDERS_PRICES][interval];
   const p = getPlan(shop.plan);
-  const annual = shop.billing_interval === "annual";
-  const base = (annual ? p.annualPrice : p.monthlyPrice) ?? 0;
-  if (!shop.is_founder || annual) return base;
-  return Math.round(base * (monthIndex <= 12 ? 60 : 75)) / 100;
+  return (interval === "annual" ? p.annualPrice : p.monthlyPrice) ?? 0;
 }
 
 export async function ownerContact(admin: SupabaseClient, ownerId: string) {
@@ -120,12 +119,12 @@ export async function sendRenewalReminder(admin: SupabaseClient, shop: Shop, inv
 // ---------------------------------------------------------------- Daily job
 
 /**
- * Daily billing job: dunning follow-ups (days 3/5/7), the Day 11 trial
- * reminder (E11, email + text) and the Founders month-13 notice (R3).
+ * Daily billing job: dunning follow-ups (days 3/5/7) and the Day 11 trial
+ * reminder (E11, email + text).
  */
 export async function runBillingJob(admin: SupabaseClient) {
   const now = Date.now();
-  const out = { dunning: 0, e11: 0, r3: 0 };
+  const out = { dunning: 0, e11: 0 };
 
   const { data: failing } = await admin.from("shops").select(SHOP_BILLING_COLUMNS).not("payment_failed_at", "is", null).eq("subscription_status", "past_due");
   for (const shop of (failing ?? []) as Shop[]) {
@@ -169,31 +168,6 @@ export async function runBillingJob(admin: SupabaseClient) {
       await sendSms(shop.phone, `Flow: your trial ends ${fmtDate(chargeAt)}. Your ${plan} plan then starts at ${price}/${per} + tax on your card on file. To change or cancel: ${BILLING_URL}`);
     }
     out.e11++;
-  }
-
-  // R3: 30 days before month 13 of a Founders subscription (40% -> 25% off).
-  // Month 1 starts when the trial ends, so month 13 starts ~12 months + 14 days after claiming.
-  const { data: founders } = await admin.from("shops").select(SHOP_BILLING_COLUMNS).eq("is_founder", true).eq("subscription_status", "active").not("founder_discount_claimed_at", "is", null);
-  for (const shop of (founders ?? []) as Shop[]) {
-    if (shop.billing_notices?.r3 || shop.billing_interval === "annual") continue;
-    const claimed = new Date(shop.founder_discount_claimed_at!);
-    const month13 = new Date(claimed.getTime() + TRIAL_DAYS * DAY_MS);
-    month13.setMonth(month13.getMonth() + 12);
-    const daysLeft = (month13.getTime() - now) / DAY_MS;
-    if (daysLeft > 30 || daysLeft < 0) continue;
-    await markNotice(admin, shop, "r3");
-    const { email, firstName } = await ownerContact(admin, shop.owner_id);
-    if (!email) continue;
-    const oldP = money(nextChargeAmount(shop, 1));
-    const newP = money(nextChargeAmount(shop, 13));
-    await sendBillingEmail(email, {
-      subject: "Your Founders price changes next month",
-      heading: "Your Founders year is almost up",
-      body: `Hi ${firstName},\n\nThank you for being one of Flow's first 40 Founders. Your first year at 40% off ends on ${fmtDate(month13)}.\n\nFrom then on you keep 25% off for life: your ${getPlan(shop.plan).label} plan goes from ${oldP}/month to ${newP}/month, plus tax.\n\nYou can change plan or cancel anytime in Settings, Billing.\n\nGeorge`,
-      ctaLabel: "Manage billing",
-      ctaUrl: BILLING_URL,
-    });
-    out.r3++;
   }
 
   return out;

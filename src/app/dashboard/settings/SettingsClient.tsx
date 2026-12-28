@@ -8,8 +8,9 @@ import {
   Wallet, Clock, Receipt, Zap, Camera,
   CalendarCheck,
 } from "lucide-react";
-import { updateBusinessHours, startStripeOnboarding, startCheckout, openBillingPortal, setFlowEnabled, updateNotificationPrefs, updateTaxSettings, updateBusinessProfile, updateShopImage, type BusinessHourRow, type BillingStatus, type BusinessProfile, type FlowKey, type NotificationPrefs } from "./actions";
-import { PLANS, NO_MARKETPLACE_FEE_NOTE, type BillingInterval } from "@/lib/plans";
+import { updateBusinessHours, startStripeOnboarding, startCheckout, confirmPlanChange, openBillingPortal, setFlowEnabled, updateNotificationPrefs, updateTaxSettings, updateBusinessProfile, updateShopImage, type BusinessHourRow, type BillingStatus, type BusinessProfile, type FlowKey, type NotificationPrefs } from "./actions";
+import { FOUNDERS_PRICES, PLANS, NO_MARKETPLACE_FEE_NOTE, type BillingInterval } from "@/lib/plans";
+import type { PlanChange } from "@/lib/billing/subscription";
 import { PROVINCES, computeTax, describeRates, getProvince, type ShopTaxSettings } from "@/lib/tax";
 import { deepen } from "@/lib/dashboard/deepen";
 import { DASH_ROWS, SmartDefaultRow } from "@/components/SmartDefaultRow";
@@ -205,6 +206,7 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
   const [pendingPlanKey, setPendingPlanKey]     = useState<string | null>(null);
   const [billingError, setBillingError]         = useState<string | null>(null);
   const [portalLoading, setPortalLoading]       = useState(false);
+  const [planChange, setPlanChange]             = useState<PlanChange | null>(null);
 
   const currentPlan = PLANS.find(p => p.key === initialBilling?.plan) ?? PLANS[0];
 
@@ -214,6 +216,7 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
       redirectTo("mailto:sales@flatpurse.com?subject=Enterprise%20plan");
       return;
     }
+    setPlanChange(null);
     setPendingPlanKey(planKey);
     const res = await startCheckout({ planKey: planKey as "starter" | "pro" | "pro_plus", interval: billingInterval, claimFounders });
     if (res.error) {
@@ -221,7 +224,17 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
       setPendingPlanKey(null);
       return;
     }
+    if (res.change) { setPlanChange(res.change); setPendingPlanKey(null); return; }
     if (res.url) redirectTo(res.url);
+  };
+
+  const agreePlanChange = async () => {
+    if (!planChange) return;
+    setBillingError(null);
+    setPendingPlanKey(planChange.plan);
+    const res = await confirmPlanChange({ plan: planChange.plan, interval: planChange.interval, today: planChange.today, at: planChange.at });
+    if (res.error) { setBillingError(res.error); setPlanChange(null); setPendingPlanKey(null); return; }
+    redirectTo("/dashboard/settings?tab=Billing&changed=1");
   };
 
   const manageBilling = async () => {
@@ -806,22 +819,19 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
               <div>
                 <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 9px", borderRadius: 20, background: "rgba(109,40,217,0.35)", color: "rgb(196,181,253)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
-                  {currentPlan.label} plan{initialBilling?.isFounder ? " · Founder" : ""}
+                  {currentPlan.label} plan{initialBilling?.isFounder || initialBilling?.live?.founders ? " · Founder" : ""}
                 </span>
                 <p style={{ color: "rgb(250,250,250)", fontSize: 28, fontWeight: 800, margin: "12px 0 4px", letterSpacing: "-0.04em" }}>
-                  {currentPlan.monthlyPrice === null
+                  {initialBilling?.live
+                    ? <>{cad(initialBilling.live.amount)}<span style={{ fontSize: 14, fontWeight: 500, color: "rgba(255,255,255,0.45)" }}>/{initialBilling.live.interval === "annual" ? "year" : "month"}</span></>
+                    : currentPlan.monthlyPrice === null
                     ? currentPlan.priceLabel
                     : currentPlan.monthlyPrice === 0
                     ? "Free"
                     : <>C${initialBilling?.billingInterval === "annual" ? currentPlan.annualPrice : currentPlan.monthlyPrice}<span style={{ fontSize: 14, fontWeight: 500, color: "rgba(255,255,255,0.45)" }}>/{initialBilling?.billingInterval === "annual" ? "year" : "month"}</span></>}
                 </p>
-                {initialBilling?.billingInterval === "annual" && currentPlan.annualMonthlyEquivalent != null && (
-                  <p style={{ color: "rgba(196,181,253,0.6)", fontSize: 12, margin: "0 0 4px" }}>
-                    ≈ C${currentPlan.annualMonthlyEquivalent}/mo{currentPlan.annualSavingsLabel ? ` · ${currentPlan.annualSavingsLabel}` : ""}
-                  </p>
-                )}
                 <p style={{ color: "rgba(255,255,255,0.4)", fontSize: 13, margin: 0 }}>
-                  {initialBilling?.subscriptionStatus ? `Status: ${initialBilling.subscriptionStatus}` : "No active subscription"}
+                  {planStatus(initialBilling)}
                 </p>
               </div>
               <Shield size={36} color="rgba(139,92,246,0.5)" strokeWidth={1.2} />
@@ -849,7 +859,7 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
             <div style={{ background: "var(--dbadge-amber-l, rgba(251,191,36,0.08))", border: "1px solid var(--dbadge-amber-l, rgba(251,191,36,0.25))", borderRadius: 16, padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
               <div>
                 <p style={{ color: "var(--dsel-text-l, var(--damber-text))", fontSize: 13.5, fontWeight: 700, margin: "0 0 2px" }}>Founders Beta: {initialBilling.foundersSpotsRemaining} spots left</p>
-                <p style={{ color: "var(--dw45)", fontSize: 12.5, margin: 0 }}>40% off your first 12 months on Pro or Pro+, then 25% off forever. Applies automatically at checkout.</p>
+                <p style={{ color: "var(--dw45)", fontSize: 12.5, margin: 0 }}>At least 25% off every plan, locked in while you stay subscribed. Applies automatically at checkout.</p>
               </div>
             </div>
           )}
@@ -875,30 +885,35 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
               // completed — otherwise the plan card locks with no way to add a
               // card and "Manage billing" has no subscription to manage either.
               const isCurrent = initialBilling?.plan === plan.key
+                && (initialBilling?.billingInterval ?? "monthly") === billingInterval
                 && ["active", "trialing"].includes(initialBilling?.subscriptionStatus ?? "");
+              const otherInterval = !isCurrent && initialBilling?.plan === plan.key && ["active", "trialing"].includes(initialBilling?.subscriptionStatus ?? "");
+              const change = planChange?.plan === plan.key && planChange.interval === billingInterval ? planChange : null;
               const price = plan.monthlyPrice === null ? plan.priceLabel : plan.monthlyPrice === 0 ? "Free" : `C$${billingInterval === "annual" ? plan.annualPrice : plan.monthlyPrice}/${billingInterval === "annual" ? "yr" : "mo"}`
-              const founderPrice = initialBilling?.foundersEligible && billingInterval === "monthly" && (plan.key === "pro" || plan.key === "pro_plus") && plan.monthlyPrice
-                ? `C$${(Math.round(plan.monthlyPrice * 60) / 100).toFixed(2)}/mo` : null;
+              const founderAmount = (initialBilling?.foundersEligible || initialBilling?.isFounder || initialBilling?.live?.founders) && plan.key in FOUNDERS_PRICES
+                ? FOUNDERS_PRICES[plan.key as keyof typeof FOUNDERS_PRICES][billingInterval] : null;
               return (
                 <div key={plan.key} style={{ ...card, border: `1px solid ${isCurrent ? plan.color : "var(--dw07)"}`, display: "flex", flexDirection: "column", gap: 10 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: deepen(plan.color), letterSpacing: "0.06em", textTransform: "uppercase" }}>{plan.label}</span>
                     {plan.badge && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 20, background: plan.bg, color: plan.color }}>{plan.badge}</span>}
                   </div>
-                  {founderPrice ? (
+                  {founderAmount !== null ? (
                     <div>
                       <p style={{ color: "var(--dtext)", fontSize: 20, fontWeight: 800, margin: 0 }}>
-                        <s style={{ color: "var(--dw45)", fontSize: 14, fontWeight: 600, marginRight: 6 }}>{price}</s>{founderPrice}
+                        <s style={{ color: "var(--dw45)", fontSize: 14, fontWeight: 600, marginRight: 6 }}>{price}</s>C${founderAmount}/{billingInterval === "annual" ? "yr" : "mo"}
                       </p>
-                      <p style={{ color: "var(--dw45)", fontSize: 11.5, margin: "2px 0 0" }}>Year 1, then C${(Math.round((plan.monthlyPrice ?? 0) * 75) / 100).toFixed(2)}/mo forever</p>
+                      <p style={{ color: "var(--dw45)", fontSize: 11.5, margin: "2px 0 0" }}>Founders price{billingInterval === "annual" ? `, C$${founderAmount / 12} a month` : ""}. Locked in while you stay subscribed.</p>
                     </div>
                   ) : (
-                    <p style={{ color: "var(--dtext)", fontSize: 20, fontWeight: 800, margin: 0 }}>{price}</p>
-                  )}
-                  {billingInterval === "annual" && plan.annualMonthlyEquivalent != null && (
-                    <p style={{ color: "var(--dpurple-text)", fontSize: 11.5, margin: "-6px 0 0" }}>
-                      ≈ C${plan.annualMonthlyEquivalent}/mo{plan.annualSavingsLabel ? ` · ${plan.annualSavingsLabel}` : ""}
-                    </p>
+                    <>
+                      <p style={{ color: "var(--dtext)", fontSize: 20, fontWeight: 800, margin: 0 }}>{price}</p>
+                      {billingInterval === "annual" && plan.annualMonthlyEquivalent != null && (
+                        <p style={{ color: "var(--dpurple-text)", fontSize: 11.5, margin: "-6px 0 0" }}>
+                          ≈ C${plan.annualMonthlyEquivalent}/mo{plan.annualSavingsLabel ? ` · ${plan.annualSavingsLabel}` : ""}
+                        </p>
+                      )}
+                    </>
                   )}
                   <p style={{ color: "var(--dw45)", fontSize: 12, margin: 0 }}>{plan.perfectFor}</p>
                   <p style={{ color: "var(--dtext)", fontSize: 12, fontWeight: 700, margin: 0 }}>{STAFF_LIMIT[plan.key]}</p>
@@ -913,6 +928,22 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
                     <p style={{ color: "var(--dw4)", fontSize: 11.5, margin: 0 }}>SMS included: <span style={{ color: "var(--dw45)" }}>{plan.smsIncluded}</span></p>
                     <p style={{ color: "var(--dw4)", fontSize: 11.5, margin: 0 }}>Support: <span style={{ color: "var(--dw45)" }}>{plan.support}</span></p>
                   </div>
+                  {change ? (
+                    <div role="group" aria-label={`Confirm ${plan.label}`} style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 10 }}>
+                      <p style={{ color: "var(--dtext)", fontSize: 13, lineHeight: 1.55, margin: 0 }}>
+                        {change.today > 0
+                          ? <><strong>{cad(change.today)} is charged to your card today</strong>, tax included. It covers {plan.label} until {longDate(change.renewsOn)}, less what you already paid for your current plan.</>
+                          : <><strong>Nothing is charged today.</strong>{change.credit > 0 ? ` You get ${cad(change.credit)} in credit, taken off your next bills.` : ""}</>}
+                        {" "}From {longDate(change.renewsOn)} it&apos;s {cad(change.price)} a {change.interval === "annual" ? "year" : "month"} plus tax.
+                      </p>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button onClick={agreePlanChange} disabled={pendingPlanKey !== null} style={{ flex: "1 1 auto", padding: "9px 16px", borderRadius: 9, border: "none", background: "rgb(109,40,217)", color: "white", fontSize: 12.5, fontWeight: 700, cursor: "pointer", opacity: pendingPlanKey ? 0.6 : 1 }}>
+                          {pendingPlanKey ? "Changing plan…" : change.today > 0 ? `Pay ${cad(change.today)} and switch` : `Switch to ${plan.label}`}
+                        </button>
+                        <button onClick={() => setPlanChange(null)} disabled={pendingPlanKey !== null} style={{ flex: "1 1 auto", padding: "9px 16px", borderRadius: 9, border: "none", background: "var(--dsurface3)", color: "var(--dtext)", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Keep my plan</button>
+                      </div>
+                    </div>
+                  ) : (
                   <button
                     onClick={() => selectPlan(plan.key, Boolean(initialBilling?.foundersEligible))}
                     disabled={isCurrent || pendingPlanKey === plan.key}
@@ -924,8 +955,9 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
                       opacity: pendingPlanKey === plan.key ? 0.6 : 1,
                     }}
                   >
-                    {isCurrent ? "Current plan" : pendingPlanKey === plan.key ? "Redirecting…" : plan.key === "enterprise" ? "Contact sales" : "Choose plan"}
+                    {isCurrent ? "Current plan" : pendingPlanKey === plan.key ? "One moment…" : plan.key === "enterprise" ? "Contact sales" : otherInterval ? `Switch to ${billingInterval === "annual" ? "yearly" : "monthly"}` : "Choose plan"}
                   </button>
+                  )}
                 </div>
               );
             })}
@@ -937,6 +969,18 @@ export function SettingsClient({ shopId, initialBusinessHours, initialStripeConn
       )}
     </div>
   );
+}
+
+const cad = (n: number) => `C$${n.toLocaleString("en-CA", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Toronto" });
+const PLAN_STATUS: Record<string, string> = {
+  active: "Active", past_due: "Last payment didn't go through", unpaid: "Paused, payment needed", paused: "Paused", canceled: "Cancelled",
+  incomplete: "Waiting for your card", incomplete_expired: "Card not added",
+};
+function planStatus(b: BillingStatus | null | undefined) {
+  if (!b?.subscriptionStatus) return "No active subscription";
+  if (b.subscriptionStatus === "trialing") return b.live?.trialEnd ? `Free trial. First charge on ${longDate(b.live.trialEnd)}` : "Free trial";
+  return PLAN_STATUS[b.subscriptionStatus] ?? b.subscriptionStatus;
 }
 
 function TaxToggle({ title, body, on, onToggle }: { title: string; body: string; on: boolean; onToggle: () => void }) {

@@ -73,21 +73,21 @@ const TESTIMONIALS = [
 const PLANS = [
   {
     id: "starter", label: "Starter", badge: null, dark: false,
-    price: "C$23.40", suffix: "/mo", subtitle: "Year 1 · then C$29.25/mo forever",
+    price: "C$29", suffix: "/mo", subtitle: "Founders price, locked in while subscribed",
     description: "Solo businesses getting started",
     features: ["Home Dashboard & booking calendar", "Payments by QR code, text link or card reader", "Client CRM & appointment history", "Up to 2 team members"],
     cta: "Start free trial",
   },
   {
     id: "pro", label: "Pro", badge: null, dark: false,
-    price: "C$53.40", suffix: "/mo", subtitle: "Year 1 · then C$66.75/mo forever",
+    price: "C$66", suffix: "/mo", subtitle: "Founders price, locked in while subscribed",
     description: "Run your business",
     features: ["AutoPilot — no-show recovery, win-backs, AI Front Desk", "Daily Brief — morning business summary", "Client segmentation & churn-risk alerts", "Up to 10 team members"],
     cta: "Get started with Pro",
   },
   {
     id: "pro-plus", label: "Pro+", badge: "Most popular", dark: true,
-    price: "C$113.40", suffix: "/mo", subtitle: "Year 1 · then C$141.75/mo forever",
+    price: "C$139", suffix: "/mo", subtitle: "Founders price, locked in while subscribed",
     description: "Grow your business",
     features: ["Flow Coach™ — your AI business consultant", "Business Health Score & revenue forecasting", "Staffing & retention insights", "Up to 25 team members"],
     cta: "Get started with Pro+",

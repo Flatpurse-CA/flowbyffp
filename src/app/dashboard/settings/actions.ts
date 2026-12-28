@@ -12,7 +12,8 @@ import { stripe } from "@/lib/stripe";
 import { getRequestOrigin } from "@/lib/requestOrigin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPlanCheckout } from "@/lib/billing/trialCheckout";
-import { changeTrialPlan } from "@/lib/billing/subscription";
+import { getFoundersSpotsLeft } from "@/lib/founders";
+import { applyPlanChange, changeTrialPlan, livePrice, quotePlanChange, type PlanChange } from "@/lib/billing/subscription";
 import { type BillablePlanKey, type BillingInterval } from "@/lib/plans";
 import { effectiveRate, getProvince, normalizeProvince, type ShopTaxSettings } from "@/lib/tax";
 
@@ -132,6 +133,8 @@ export type BillingStatus = {
   foundersSpotsRemaining: number;
   /** Comped by an admin (trial_override): full access, nothing to pay or manage. */
   unlimited: boolean;
+  /** Read from Stripe, so the page shows what is really charged. Null without a subscription. */
+  live: { amount: number; interval: BillingInterval; founders: boolean; trialEnd: string | null } | null;
 };
 
 export async function getBillingStatus(): Promise<BillingStatus | null> {
@@ -139,13 +142,15 @@ export async function getBillingStatus(): Promise<BillingStatus | null> {
   if (!ctx) return null;
   const { supabase, shopId } = await requireShop();
 
-  const [{ data: shop }, { data: founders }] = await Promise.all([
-    supabase.from("shops").select("plan, subscription_status, billing_interval, is_founder, founder_discount_claimed_at, trial_override").eq("id", shopId).maybeSingle(),
-    supabase.from("founders_program").select("spots_remaining").eq("id", true).maybeSingle(),
+  const [{ data: shop }, spotsLeft] = await Promise.all([
+    supabase.from("shops").select("plan, subscription_status, billing_interval, is_founder, founder_discount_claimed_at, trial_override, subscription_id").eq("id", shopId).maybeSingle(),
+    getFoundersSpotsLeft(createAdminClient()),
   ]);
 
-  const spotsRemaining = founders?.spots_remaining ?? 0;
+  const spotsRemaining = spotsLeft ?? 0;
+  const live = shop?.trial_override ? null : await livePrice(shop?.subscription_id as string | null);
   return {
+    live: live && { amount: live.amount, interval: live.interval, founders: live.founders, trialEnd: live.trialEnd?.toISOString() ?? null },
     plan: (shop?.plan as string) ?? "starter",
     subscriptionStatus: (shop?.subscription_status as string | null) ?? null,
     billingInterval: (shop?.billing_interval as BillingInterval | null) ?? null,
@@ -159,11 +164,12 @@ export async function getBillingStatus(): Promise<BillingStatus | null> {
 /**
  * Starts Stripe Checkout for Pro/Pro+. Starter needs no payment (handled by
  * just writing shops.plan directly); Enterprise is sales-negotiated, not
- * self-serve. `claimFounders` shows the 40%-off coupon on the Checkout page
- * itself so the customer sees the real price they're agreeing to — the spot is
- * only actually decremented once the webhook sees payment succeed.
+ * self-serve. `claimFounders` puts the fixed Founders price on the Checkout page
+ * itself so the customer sees the real price they're agreeing to. The spot is
+ * only taken once the webhook sees payment succeed. A shop that already pays
+ * gets a `change` to confirm instead: a new checkout would be a second plan.
  */
-export async function startCheckout(input: { planKey: BillablePlanKey; interval: BillingInterval; claimFounders: boolean }): Promise<{ url?: string; error?: string }> {
+export async function startCheckout(input: { planKey: BillablePlanKey; interval: BillingInterval; claimFounders: boolean }): Promise<{ url?: string; change?: PlanChange; error?: string }> {
   const ctx = await getShopContext();
   if (!ctx || ctx.role !== "owner") return { error: "Only the shop owner can manage billing" };
   const { shopId } = await requireShop();
@@ -177,6 +183,10 @@ export async function startCheckout(input: { planKey: BillablePlanKey; interval:
     revalidatePath("/dashboard", "layout");
     return { url: "/dashboard/settings?tab=Billing&changed=1" };
   }
+  if (live?.subscription_id && live.subscription_status === "active") return quotePlanChange(admin, shopId, input.planKey, input.interval);
+  if (["past_due", "unpaid", "paused"].includes(live?.subscription_status ?? "")) {
+    return { error: "Your last payment didn't go through. Update your card under Manage billing, then change your plan." };
+  }
   return createPlanCheckout({
     admin,
     shopId,
@@ -187,6 +197,16 @@ export async function startCheckout(input: { planKey: BillablePlanKey; interval:
     successPath: "/dashboard/settings?tab=Billing&checkout=success",
     cancelPath: "/dashboard/settings?tab=Billing&checkout=cancelled",
   });
+}
+
+/** The owner agreed to the amount `startCheckout` showed: charge it and switch plan. */
+export async function confirmPlanChange(agreed: Pick<PlanChange, "plan" | "interval" | "today" | "at">): Promise<{ error?: string }> {
+  const ctx = await getShopContext();
+  if (!ctx || ctx.role !== "owner") return { error: "Only the shop owner can manage billing" };
+  const { shopId } = await requireShop();
+  const r = await applyPlanChange(createAdminClient(), shopId, agreed);
+  if (!r.error) revalidatePath("/dashboard", "layout");
+  return r;
 }
 
 export async function openBillingPortal(): Promise<{ url?: string; error?: string }> {
@@ -205,7 +225,7 @@ export async function openBillingPortal(): Promise<{ url?: string; error?: strin
   // having completed Checkout, so there's no active subscription for the
   // portal to manage yet. Rather than dead-ending with an error, start real
   // Checkout for that plan — this is the actual "add a card" path.
-  if (!shop.stripe_customer_id || !["active", "trialing", "past_due"].includes(shop.subscription_status as string)) {
+  if (!shop.stripe_customer_id || !["active", "trialing", "past_due", "unpaid", "paused"].includes(shop.subscription_status as string)) {
     // Enterprise is sales-negotiated and has no Price, so it falls back to Pro
     const planKey: BillablePlanKey =
       shop.plan === "pro_plus" ? "pro_plus" : shop.plan === "starter" ? "starter" : "pro";
