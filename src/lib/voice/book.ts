@@ -2,18 +2,18 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPausedNow } from "@/lib/billing/pause";
-import { amountFor, newManageToken, POLICY_COLUMNS, type FeeMode } from "@/lib/booking/policy";
+import { depositFor, newManageToken, POLICY_COLUMNS, type Policy } from "@/lib/booking/policy";
 import { computeAccessStatus } from "@/lib/dashboard/accessStatus";
 import { attributeAutopilotRevenue } from "@/lib/dashboard/autopilotAttribution";
 import { sendNewBookingAlertEmail } from "@/lib/resend";
 import { ownerEmail, sendVoiceConfirmation } from "./bookings";
-import { VOICE_SOURCE, type VoiceShop } from "./core";
+import { phoneVariants, VOICE_SOURCE, type VoiceShop } from "./core";
 import { claimHold, isHoldId } from "./slots";
 
 const site = () => (process.env.NEXT_PUBLIC_SITE_URL || "https://flow.flatpurse.com").replace(/\/$/, "");
 
 export type BookResult =
-  | { id: string; startsAt: string; staffName: string | null; service: string }
+  | { id: string; startsAt: string; staffName: string | null; service: string; depositLinkSent: boolean }
   | { error: "not_accepting" | "slot_taken" | "failed" };
 
 /** The booking this call already made with this slot, if any. */
@@ -26,7 +26,7 @@ export async function alreadyBooked(admin: SupabaseClient, conversationId: strin
 /** Turns a held slot into a salon booking: re-checks the calendar, saves, confirms by text and tells the owner. */
 export async function bookHeldSlot(admin: SupabaseClient, shop: VoiceShop, input: { slotId: unknown; phone: string; clientName: string; notes: string; conversationId: string | null }): Promise<BookResult> {
   const { data: s } = await admin.from("shops")
-    .select(`trial_started_at, subscription_status, trial_override, trial_paused_at, paused_until, ${POLICY_COLUMNS}`)
+    .select(`trial_started_at, subscription_status, trial_override, trial_paused_at, paused_until, stripe_connected, stripe_account_id, ${POLICY_COLUMNS}`)
     .eq("id", shop.id).maybeSingle();
   if (!s) return { error: "not_accepting" };
   const access = computeAccessStatus(s as unknown as Parameters<typeof computeAccessStatus>[0]).status;
@@ -48,8 +48,13 @@ export async function bookHeldSlot(admin: SupabaseClient, shop: VoiceShop, input
   // Link a platform customer account with this phone, like a dashboard booking does.
   const { data: customer } = await admin.from("customers").select("id").eq("phone", input.phone).limit(1).maybeSingle();
 
-  const policy = s as unknown as { deposit_mode: FeeMode; deposit_value: number };
-  const deposit = policy.deposit_mode && policy.deposit_mode !== "none" ? amountFor(policy.deposit_mode, Number(policy.deposit_value), price) : 0;
+  // The same deposit rule as booking online: some salons only ask new clients and long services.
+  const policy = s as unknown as Policy & { stripe_connected: boolean | null; stripe_account_id: string | null };
+  const { data: visits } = await admin.from("appointments").select("id").eq("shop_id", shop.id).eq("status", "completed").in("client_phone", phoneVariants(input.phone)).limit(1);
+  const deposit = policy.deposit_mode && policy.deposit_mode !== "none"
+    ? depositFor({ ...policy, deposit_rule: policy.deposit_rule ?? "all", deposit_over_minutes: policy.deposit_over_minutes ?? 60 }, { price, minutes: Number(hold.duration_minutes), isNewClient: !visits?.length })
+    : 0;
+  const canPayOnline = deposit > 0 && Boolean(policy.stripe_connected && policy.stripe_account_id);
 
   const id = randomUUID();
   const manageToken = newManageToken();
@@ -84,11 +89,11 @@ export async function bookHeldSlot(admin: SupabaseClient, shop: VoiceShop, input
   after(async () => {
     await attributeAutopilotRevenue(admin, { shopId: shop.id, clientEmail: null, clientPhone: input.phone, price, appointmentId: id });
 
-    // No-account clients have no way to pay a deposit online yet, so the text
-    // tells them it's due and the salon follows up. Payment is never taken by voice.
+    // Payment is never taken by voice: the text carries a secure link. A salon
+    // without card payments set up has no page to link to, so it follows up itself.
     await sendVoiceConfirmation(shop, {
       phone: input.phone, service: service.name as string, startsAt: hold.starts_at, staffName, manageToken,
-      depositNote: deposit > 0 ? `A deposit of $${deposit.toFixed(2)} is required; the salon will be in touch.` : null,
+      depositNote: canPayOnline ? `Pay your $${deposit.toFixed(2)} deposit here: ${site()}/a/${manageToken}/deposit` : deposit > 0 ? `A deposit of $${deposit.toFixed(2)} is required; the salon will be in touch.` : null,
     });
 
     try {
@@ -97,5 +102,5 @@ export async function bookHeldSlot(admin: SupabaseClient, shop: VoiceShop, input
     } catch { /* the booking already succeeded */ }
   });
 
-  return { id, startsAt: hold.starts_at, staffName, service: service.name as string };
+  return { id, startsAt: hold.starts_at, staffName, service: service.name as string, depositLinkSent: canPayOnline };
 }

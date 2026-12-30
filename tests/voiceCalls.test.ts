@@ -247,6 +247,25 @@ describe("salon bookings", () => {
     await Promise.all(state.later);
     expect(state.sms).toHaveLength(1);
   });
+  it("texts a secure link for the deposit, as Flo promises", async () => {
+    Object.assign(state.db.shops[0], { deposit_mode: "percent", deposit_value: 20, deposit_rule: "smart", deposit_over_minutes: 60, stripe_connected: true, stripe_account_id: "acct_1" });
+    const s = await offer();
+    await appointments(req({ ...ask, ...who, slot_id: s[0].slot_id }));
+    await Promise.all(state.later);
+    const a = T("appointments")[0];
+    expect(a).toMatchObject({ status: "deposit", deposit_amount: 36 });
+    expect(state.sms[0]).toContain(`Pay your $36.00 deposit here: `);
+    expect(state.sms[0]).toContain(`/a/${a.manage_token}/deposit`);
+  });
+  it("asks no deposit from a returning client when the salon only wants it from new ones", async () => {
+    Object.assign(state.db.shops[0], { deposit_mode: "percent", deposit_value: 20, deposit_rule: "smart", deposit_over_minutes: 60, stripe_connected: true, stripe_account_id: "acct_1" });
+    state.db.appointments = [{ id: "old", shop_id: SHOP, client_phone: EMMA, status: "completed", starts_at: "2026-11-01T16:00:00.000Z", duration_minutes: 60 }];
+    const s = await offer();
+    await appointments(req({ ...ask, ...who, slot_id: s[0].slot_id }));
+    await Promise.all(state.later);
+    expect(T("appointments")[1]).toMatchObject({ status: "confirmed", deposit_amount: null });
+    expect(state.sms[0]).not.toContain("deposit");
+  });
   it("offers two new times when the front desk booked that chair mid-call", async () => {
     const s = await offer();
     state.db.appointments = [{ id: "x", shop_id: SHOP, staff_id: SAM, starts_at: "2027-01-12T16:00:00.000Z", duration_minutes: 60, status: "confirmed" }];

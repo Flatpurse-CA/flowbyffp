@@ -14,6 +14,7 @@ export function ManageBooking(p: {
   tz: string;
   token: string; shopName: string; shopPhone: string | null; firstName: string; service: string; staff: string | null;
   startsAt: string; active: boolean; cancelled: boolean; inside: boolean; lateFee: number; policy: string; intakeHref: string | null;
+  depositDue: number; depositPaid: number; depositFailed: boolean;
 }) {
   const [view, setView] = useState<"main" | "times" | "confirmCancel" | "done">(p.cancelled ? "done" : "main");
   const [when, setWhen] = useState(p.startsAt);
@@ -35,9 +36,16 @@ export function ManageBooking(p: {
         <h1 style={{ fontSize: 23, margin: 0 }}>{view === "done" ? "Booking cancelled" : `Hi ${p.firstName}, here's your booking`}</h1>
         <p style={{ ...sub, color: "#111", fontSize: 17 }}>{p.service}{p.staff ? ` with ${p.staff}` : ""}<br />{fmt(when, p.tz)}</p>
         {msg && <p style={{ ...sub, color: "#111", fontWeight: 600 }}>{msg}</p>}
+        {view === "main" && p.active && p.depositPaid > 0 && <p style={{ ...sub, color: "#111", fontWeight: 600 }}>Your ${p.depositPaid.toFixed(2)} deposit is paid.</p>}
+        {view === "main" && p.active && p.depositDue > 0 && (
+          <>
+            {p.depositFailed && <p style={{ ...sub, color: "#111", fontWeight: 600 }}>The payment page didn&apos;t open. Please try again{p.shopPhone ? `, or call ${p.shopPhone}` : ""}.</p>}
+            <a href={`/a/${p.token}/deposit`} style={{ ...btn, textDecoration: "none", textAlign: "center" }}>Pay your ${p.depositDue.toFixed(2)} deposit</a>
+          </>
+        )}
         {view === "main" && p.active && (
           <>
-            {!p.inside && <button type="button" style={btn} onClick={loadTimes}>Change time</button>}
+            {!p.inside && <button type="button" style={p.depositDue > 0 ? ghost : btn} onClick={loadTimes}>Change time</button>}
             <button type="button" style={ghost} onClick={() => p.lateFee > 0 ? setView("confirmCancel") : cancel()} disabled={pending}>{pending ? "Cancelling..." : "Cancel booking"}</button>
             {p.inside && <p style={sub}>Changes inside the cancellation window need a call{p.shopPhone ? ` to ${p.shopPhone}` : ""}.</p>}
           </>

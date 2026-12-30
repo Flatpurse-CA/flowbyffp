@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     return ok({
       appointment_id: b.id,
       spoken: `${spokenTime(b.startsAt, shop.timezone ?? undefined)}${b.staffName ? ` with ${b.staffName}` : ""}`,
-      deposit_link_sent: false,
+      deposit_link_sent: b.depositLinkSent,
     });
   });
 }
