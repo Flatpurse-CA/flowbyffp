@@ -7,6 +7,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Resend } from "npm:resend";
 import { SHOP_PLAN_COLUMNS, shopHasFeature, type ShopPlanFields } from "../_shared/planAccess.ts";
+import { sendLogged } from "../_shared/sendEmail.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -203,7 +204,7 @@ Deno.serve(async () => {
         autopilot,
       });
 
-      const { error: sendError } = await resend.emails.send({ from: FROM, to: email, subject: `Your daily brief — ${shop.name}`, html });
+      const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: email, subject: `Your daily brief — ${shop.name}`, html }, { shopId: shop.id, kind: "daily_brief_7am", audience: "owner" });
       if (sendError) {
         errors.push(`${shop.name}: ${sendError.message}`);
         failed++;

@@ -1,5 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Resend } from "npm:resend";
+import { sendLogged } from "../_shared/sendEmail.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -43,7 +44,7 @@ Deno.serve(async () => {
     const html = seq.body.replace(/\[First Name\]/g, firstName);
 
     try {
-      const { error: sendError } = await resend.emails.send({ from: FROM, to: subscriber.email, subject: seq.subject, html });
+      const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: subscriber.email, subject: seq.subject, html }, { kind: "sequence", audience: "system" });
       if (sendError) throw new Error(sendError.message);
       await supabase.from("email_sends").update({ status: "sent", sent_at: new Date().toISOString(), error_message: null }).eq("id", send.id);
       sent++;

@@ -29,6 +29,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Resend } from "npm:resend";
 import { SHOP_PLAN_COLUMNS, shopHasFeature, type ShopPlanFields } from "../_shared/planAccess.ts";
+import { sendLogged } from "../_shared/sendEmail.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -204,7 +205,7 @@ async function runWinback(shop: { id: string; name: string; handle: string | nul
             <a href="${bookingUrl}" style="background: #6d28d9; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">Book now</a>
           </p>
         </div>`;
-      const { error: sendError } = await resend.emails.send({ from: FROM, to: c.email, subject: `We miss you at ${shop.name}`, html });
+      const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: c.email, subject: `We miss you at ${shop.name}`, html }, { shopId: shop.id, kind: "autopilot_winback", audience: "client" });
       if (sendError) throw new Error(sendError.message);
 
       await logEvent({
@@ -269,7 +270,7 @@ async function runReminders(shop: { id: string; name: string; handle: string | n
             <a href="${bookingUrl}" style="background: #6d28d9; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">Book your usual</a>
           </p>
         </div>`;
-      const { error: sendError } = await resend.emails.send({ from: FROM, to: c.email, subject: `Due for your next visit at ${shop.name}?`, html });
+      const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: c.email, subject: `Due for your next visit at ${shop.name}?`, html }, { shopId: shop.id, kind: "autopilot_next_visit", audience: "client" });
       if (sendError) throw new Error(sendError.message);
 
       await logEvent({
@@ -325,7 +326,7 @@ async function runBirthdays(shop: { id: string; name: string; handle: string | n
             <a href="${bookingUrl}" style="background: #6d28d9; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">Book your treat</a>
           </p>
         </div>`;
-      const { error: sendError } = await resend.emails.send({ from: FROM, to: c.email, subject: `Happy birthday from ${shop.name}!`, html });
+      const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: c.email, subject: `Happy birthday from ${shop.name}!`, html }, { shopId: shop.id, kind: "autopilot_birthday", audience: "client" });
       if (sendError) throw new Error(sendError.message);
 
       await logEvent({

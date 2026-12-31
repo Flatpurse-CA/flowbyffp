@@ -7,6 +7,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Resend } from "npm:resend";
+import { sendLogged } from "../_shared/sendEmail.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -80,12 +81,12 @@ Deno.serve(async () => {
         shopPhone: shop.phone,
       });
 
-      const { error: sendError } = await resend.emails.send({
+      const { error: sendError } = await sendLogged(supabase, resend, {
         from: FROM,
         to: appt.client_email,
         subject: `Reminder: ${appt.service_name} tomorrow at ${shop.name}`,
         html,
-      });
+      }, { shopId: appt.shop_id, kind: "appointment_reminder", audience: "client" });
 
       if (sendError) {
         errors.push(`${appt.id}: ${sendError.message}`);

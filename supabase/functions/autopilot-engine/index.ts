@@ -24,6 +24,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Resend } from "npm:resend";
 import { SHOP_PLAN_COLUMNS, shopHasFeature, type ShopPlanFields } from "../_shared/planAccess.ts";
+import { sendLogged } from "../_shared/sendEmail.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -155,7 +156,7 @@ async function runNoShow(shop: { id: string; name: string; handle: string | null
       if (a.client_email) {
         const bookingUrl = shop.handle ? `${SITE_URL}/book/${shop.handle}` : SITE_URL;
         const { subject, html } = generateNoShowMessage(a.client_name.split(" ")[0], a.service_name, shop.name, bookingUrl);
-        const { error: sendError } = await resend.emails.send({ from: FROM, to: a.client_email, subject, html });
+        const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: a.client_email, subject, html }, { shopId: shop.id, kind: "autopilot_noshow", audience: "client" });
         if (sendError) throw new Error(sendError.message);
 
         await logEvent({
@@ -238,7 +239,7 @@ async function runFiller(shop: { id: string; name: string; handle: string | null
       let notified = 0;
       const failedRecipients: string[] = [];
       for (const r of recipients) {
-        const { error: sendError } = await resend.emails.send({ from: FROM, to: r.client_email, subject, html });
+        const { error: sendError } = await sendLogged(supabase, resend, { from: FROM, to: r.client_email, subject, html }, { shopId: shop.id, kind: "autopilot_filler", audience: "client" });
         if (sendError) failedRecipients.push(r.client_email);
         else notified++;
       }
